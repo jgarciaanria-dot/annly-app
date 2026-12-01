@@ -47,7 +47,11 @@ button.act:disabled{opacity:.6}
 .srv{font-weight:600;color:var(--soft);font-size:14.5px;margin-top:1px}
 .cli{color:var(--soft);font-size:14px;margin-top:2px;overflow-wrap:anywhere}
 .cli a{color:var(--purple);text-decoration:none;font-weight:600}
-.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;margin-top:6px;margin-right:6px}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;margin-top:12px;margin-right:6px}
+.tag.ok::before{content:'\2713\00a0'}
+.tag.pc::before{content:'!\00a0'}
+.cita.ok{border-left:5px solid var(--green)}
+.cita.pc{border-left:5px solid var(--amber)}
 .tag.pc{background:var(--amberbg);color:var(--amber)}
 .tag.ok{background:var(--greenbg);color:var(--green)}
 .tag.sd{background:var(--bg);color:var(--soft);border:1px solid var(--line)}
@@ -151,7 +155,7 @@ button.act:disabled{opacity:.6}
   var NOM3 = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   function lunesDe(iso) { var d = parteFecha(iso), k = (d.getDay() + 6) % 7; return suma(iso, -k); }
   function tarjeta(c) {
-    var card = el('div', 'cita'), hr = el('div', 'hora', hora12(c.hora)), fin = horaFin(c.hora, c.duracion);
+    var pcCita = (c.estado === 'por_confirmar' || c.estado === 'pendiente'), card = el('div', 'cita ' + (pcCita ? 'pc' : 'ok')), hr = el('div', 'hora', hora12(c.hora)), fin = horaFin(c.hora, c.duracion);
     if (fin) hr.appendChild(el('small', null, 'hasta ' + fin));
     var inf = el('div', 'info'); inf.appendChild(el('div', 'nom', c.cliente || 'Cliente')); inf.appendChild(el('div', 'srv', c.servicio || 'Cita'));
     var cl = el('div', 'cli'), t = solo(c.telefono);

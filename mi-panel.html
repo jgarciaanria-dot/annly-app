@@ -54,7 +54,11 @@ select{width:100%;margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);
 .cli{color:var(--soft);font-size:14px;margin-top:2px;overflow-wrap:anywhere}
 .cli a,.det a{color:var(--purple);text-decoration:none;font-weight:600}
 .det{font-size:13px;color:var(--soft);margin-top:4px}
-.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;margin:6px 6px 0 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;margin:12px 6px 0 0}
+.tag.ok::before{content:'\2713\00a0'}
+.tag.pc::before{content:'!\00a0'}
+.cita.ok{border-left:5px solid var(--green)}
+.cita.pc{border-left:5px solid var(--amber)}
 .tag.pc{background:var(--amberbg);color:var(--amber)}.tag.ok{background:var(--greenbg);color:var(--green)}.tag.sd{background:var(--bg);color:var(--soft);border:1px solid var(--line)}
 .acc{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .acc button,.acc a{flex:1 1 130px;text-align:center;text-decoration:none;border-radius:12px;padding:11px 10px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--purple)}
@@ -239,7 +243,7 @@ select{width:100%;margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);
 
   // ---------- pintado ----------
   function tarjeta(it, hoy, nowMin) {
-    var c = it.c, pc = c.estado === 'por_confirmar', card = el('div', 'cita' + (pc ? ' pc' : '')), fila = el('div', 'fila');
+    var c = it.c, pc = c.estado === 'por_confirmar', card = el('div', 'cita ' + (pc ? 'pc' : 'ok')), fila = el('div', 'fila');
     var hr = el('div', 'hora', hora12(c.horaISO)), fin = horaFin(c.horaISO, c.duracion); if (fin) hr.appendChild(el('small', null, 'hasta ' + fin));
     var inf = el('div', 'info'), serv = it.doble ? it.par.map(function (x) { return x.servicio; }).join(' + ') : c.servicio;
     inf.appendChild(el('div', 'nom', it.doble ? it.par.map(function (x) { return x.nombre; }).join(' y ') : (c.nombre || 'Cliente')));
