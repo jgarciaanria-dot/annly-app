@@ -245,7 +245,7 @@ select{width:100%;margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);
     inf.appendChild(el('div', 'nom', it.doble ? it.par.map(function (x) { return x.nombre; }).join(' y ') : (c.nombre || 'Cliente')));
     inf.appendChild(el('div', 'srv', serv || 'Cita'));
     var cl = el('div', 'cli'), t = solo(c.telefono);
-    if (t) { var a = el('a', null, c.telefono); a.href = 'https://wa.me/' + (t.length === 8 ? '507' + t : t); a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Escribir por WhatsApp a ' + (c.nombre || c.cliente || 'la clienta')); cl.appendChild(a); var w = el('a', null, 'Llamar'); w.href = 'tel:' + t; cl.appendChild(document.createTextNode(' · ')); cl.appendChild(w); }
+    if (t) { var a = el('a', null, c.telefono); a.href = 'https://wa.me/' + (t.length === 8 ? '507' + t : t); a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Escribir por WhatsApp a ' + (c.nombre || c.cliente || 'la clienta')); cl.appendChild(a); var w = el('a', null, 'Contactar'); w.href = a.href; w.target = '_blank'; w.rel = 'noopener'; cl.appendChild(document.createTextNode(' · ')); cl.appendChild(w); }
     inf.appendChild(cl);
     var prof = it.par.map(function (x) { return x.empleadoNombre; }).filter(function (v, i, a2) { return v && a2.indexOf(v) === i; }).join(' y ');
     if (prof) inf.appendChild(el('div', 'det', 'Con ' + prof));
