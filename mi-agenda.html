@@ -72,12 +72,6 @@ button.act:disabled{opacity:.6}
 .mes .n.pc{background:var(--amberbg);color:var(--amber)}
 .mes .n.v{visibility:hidden}
 .mes button.d.sel .n{background:rgba(255,255,255,.9);color:var(--purple)}
-.calsub{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:18px 0 0;text-align:center}
-.calsub h3{margin:0 0 4px;font-size:15px}
-.calsub p{margin:0 0 10px;font-size:12.5px;color:var(--soft);line-height:1.4}
-.calsub .bt{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.calsub a,.calsub button{border:1px solid var(--line);background:var(--bg);color:var(--purple);border-radius:999px;padding:9px 14px;font-weight:700;font-size:13px;font-family:inherit;text-decoration:none;cursor:pointer}
-.calsub a.g{background:var(--purple);border-color:var(--purple);color:var(--onp)}
 .inst{text-align:center;margin:14px 0 0}
 .inst .act{padding:10px 18px}
 .inst-ios{font-size:13px;color:var(--soft);margin-top:6px}
@@ -93,11 +87,6 @@ button.act:disabled{opacity:.6}
   <div class="barra"><div class="seg" role="tablist"><button type="button" id="vDia" class="on">Día</button><button type="button" id="vSem">Semana</button><button type="button" id="vMes">Calendario</button></div></div>
   <div id="nav"></div>
   <main id="lista"><div class="vacio">Cargando tu agenda…</div></main>
-  <div class="calsub" id="calsub" hidden>
-    <h3>Ver mis citas en mi calendario</h3>
-    <p>Se agregan solas y se actualizan cuando entra o se cancela una cita. Google Calendar puede tardar unas horas en refrescar.</p>
-    <div class="bt"><a class="g" id="calGoogle" target="_blank" rel="noopener">Google Calendar</a><a id="calApple">iPhone / otros</a><button type="button" id="calCopiar">Copiar enlace</button></div>
-  </div>
   <div class="pie" id="pie" hidden></div>
   <div class="inst" id="instalar" hidden><button class="act" id="instalarBtn" type="button" hidden>Instalar en tu celular</button><div class="inst-ios" id="instalarIos" hidden>En iPhone: toca <b>Compartir</b> y luego <b>Agregar a inicio</b> para tenerla como app.</div></div>
 </div>
@@ -265,22 +254,6 @@ button.act:disabled{opacity:.6}
   document.getElementById('vSem').addEventListener('click', function () { cambiar('semana'); });
   document.getElementById('vMes').addEventListener('click', function () { cambiar('mes'); });
 
-  // Suscripción de calendario (.ics): el mismo código/token de esta agenda abre la suscripción
-  function mostrarCalendario() {
-    var cod = /^[a-z0-9-]{1,40}-[a-f0-9]{12}$/.test(codigo);
-    var q = cod ? 'c=' + encodeURIComponent(codigo) : 't=' + encodeURIComponent(token);
-    var feed = URL_FN.replace(/agenda-profesional$/, 'agenda-profesional-ics') + '?' + q;
-    var web = feed.replace(/^https:/, 'webcal:');
-    document.getElementById('calGoogle').href = 'https://calendar.google.com/calendar/u/0/r?cid=' + encodeURIComponent(web);
-    document.getElementById('calApple').href = web;
-    var cp = document.getElementById('calCopiar');
-    cp.onclick = function () {
-      function ok() { cp.textContent = '¡Copiado!'; setTimeout(function () { cp.textContent = 'Copiar enlace'; }, 2000); }
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(feed).then(ok, function () { window.prompt('Copia este enlace:', feed); });
-      else window.prompt('Copia este enlace:', feed);
-    };
-    document.getElementById('calsub').hidden = false;
-  }
   var instalada = false;
   function hacerInstalable(d) {
     if (instalada || !window.annlyInstalable) return; instalada = true;
@@ -294,7 +267,7 @@ button.act:disabled{opacity:.6}
     return fetch(URL_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(/^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); mostrarCalendario(); pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ' · Solo lectura'; }
+        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ' · Solo lectura'; }
         else if (x.s === 404) error('Enlace no disponible', 'Este enlace ya no funciona. Pídele a quien administra el negocio uno nuevo.');
         else if (!datos) error('No pude cargar tu agenda', 'Revisa tu conexión y toca Actualizar.');
       })
