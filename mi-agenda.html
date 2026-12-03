@@ -121,7 +121,7 @@ button.act:disabled{opacity:.6}
 .sheet .acc button{flex:1;border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .sheet .acc button.pri{background:var(--purple);border-color:var(--purple);color:var(--onp)}
 .sheet .acc button:disabled{opacity:.45}
-.aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
+.aviso{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .aviso[hidden]{display:none}
 /* ===== Diseño: cabecera con logo, días con línea, tarjetas y tema rosa ===== */
 :root{--deco-blob:transparent;--deco-line:transparent;--deco-nail:transparent}
@@ -174,6 +174,19 @@ body.rosa .mes button.d.hoy{border-color:#d68a9b;box-shadow:inset 0 0 0 1px #d68
 body.rosa .mes .n{background:#f8dfe5;color:#b4566f}
 body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc button.pri{background:#cf8193;border-color:#cf8193}
 @media(prefers-color-scheme:dark){.deco{display:none}}
+/* Cita directa */
+.fab{position:fixed;right:max(16px,calc(50vw - 264px));bottom:calc(18px + env(safe-area-inset-bottom));z-index:15;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:13px 18px;background:var(--purple);color:var(--onp);font:700 15px inherit;font-family:inherit;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,.55)}
+.fab[hidden]{display:none}
+.fab svg{width:18px;height:18px}
+body.rosa .fab{background:#cf8193;box-shadow:0 10px 24px -10px rgba(180,86,111,.9)}
+.wrap{padding-bottom:70px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 13px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+.chips button.on{background:var(--purple);border-color:var(--purple);color:var(--onp)}
+body.rosa .chips button.on{background:#cf8193;border-color:#cf8193}
+.campo{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit}
+.dres{margin-top:10px;font-size:14px;font-weight:700;color:var(--purple)}
+body.rosa .dres{color:#b4566f}
 .deco{width:170px;height:170px;right:-22px;opacity:.75}
 @media(max-width:480px){
   button.act#refrescar{width:42px;height:42px;padding:0;justify-content:center;border-radius:50%;font-size:0}
@@ -217,6 +230,34 @@ body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc butto
       <div class="horas" id="rpHoras"><div class="msg">Elige un día</div></div>
       <div class="nota">La clienta recibe un correo con el nuevo horario. Para cancelar una cita, habla con el estudio.</div>
       <div class="acc"><button type="button" id="rpCan">Cerrar</button><button type="button" class="pri" id="rpOk" disabled>Confirmar</button></div>
+    </div>
+  </div>
+  <button type="button" class="fab" id="fabDirecta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Cita directa</button>
+  <div class="velo" id="veloD" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dTit">
+      <h2 id="dTit">Cita directa</h2>
+      <div class="sub">Para clientas que llegan sin cita o que llaman.</div>
+      <div class="l">¿Cómo llegó?</div>
+      <div class="chips" id="dOrigen"><button type="button" data-v="sin_cita" class="on">Llegó sin cita</button><button type="button" data-v="llamada">Por llamada</button></div>
+      <div class="l">Servicio</div>
+      <select id="dSvc" class="campo"></select>
+      <div id="dAdic"></div>
+      <div class="dres" id="dRes"></div>
+      <div id="dCuando">
+        <div class="l">¿Cuándo?</div>
+        <div class="chips" id="dModo"><button type="button" data-v="ahora" class="on">Ahora</button><button type="button" data-v="elegir">Elegir día y hora</button></div>
+      </div>
+      <div id="dAgenda" hidden>
+        <div class="l">Día</div>
+        <div class="dias" id="dDias"></div>
+        <div class="l">Hora</div>
+        <div class="horas" id="dHoras"><div class="msg">Elige un día</div></div>
+      </div>
+      <div class="l">Clienta</div>
+      <input id="dNom" class="campo" type="text" maxlength="80" placeholder="Nombre" autocomplete="off">
+      <input id="dTel" class="campo" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp (opcional)" autocomplete="off" style="margin-top:8px">
+      <div class="nota">Queda en la agenda del estudio como cita confirmada y sin abono.</div>
+      <div class="acc"><button type="button" id="dCan">Cancelar</button><button type="button" class="pri" id="dOk">Guardar cita</button></div>
     </div>
   </div>
   <div class="aviso" id="aviso" hidden></div>
@@ -519,6 +560,114 @@ body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc butto
     });
   });
 
+  // =================== Cita directa (llegó sin cita o por llamada) ===================
+  var dir = null;
+  function svcDir() { return (datos.servicios || []).filter(function (x) { return x.id === $('dSvc').value; })[0] || null; }
+  function armarDir() {
+    var sv = svcDir(); if (!sv) return null;
+    var p = sv.precio, m = sv.duracion;
+    dir.adic.forEach(function (e) { var o = sv.adicionales[e.g] && sv.adicionales[e.g].opciones[e.o]; if (o) { if (p != null) p += o.precio; m += o.min; } });
+    return { precio: p, dur: m };
+  }
+  function durTxt(m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h' : '') + (h && r ? ' ' : '') + (r ? r + ' min' : ''); }
+  function pintarAdicDir() {
+    var sv = svcDir(), box = $('dAdic'); box.textContent = '';
+    if (!sv) return;
+    sv.adicionales.forEach(function (g, gi) {
+      if (!g.opciones.length) return;
+      box.appendChild(el('div', 'l', g.grupo || 'Adicional'));
+      var ch = el('div', 'chips');
+      g.opciones.forEach(function (o, oi) {
+        var on = dir.adic.some(function (e) { return e.g === gi && e.o === oi; });
+        var b = el('button', on ? 'on' : '', o.nombre + (o.precio ? ' +' + money(o.precio).replace('.00', '') : '')); b.type = 'button';
+        b.addEventListener('click', function () {
+          var ya = dir.adic.some(function (e) { return e.g === gi && e.o === oi; });
+          dir.adic = dir.adic.filter(function (e) { return !(e.g === gi && (e.o === oi || !g.multi)); });
+          if (!ya) dir.adic.push({ g: gi, o: oi });
+          pintarAdicDir(); resumenDir(true);
+        });
+        ch.appendChild(b);
+      });
+      box.appendChild(ch);
+    });
+  }
+  function resumenDir(recargarHoras) {
+    var a = armarDir(); $('dRes').textContent = a ? ((a.precio != null ? money(a.precio) : 'Precio por confirmar') + ' · ' + durTxt(a.dur)) : '';
+    if (recargarHoras && dir.fecha) elegirDiaDir(dir.fecha);
+  }
+  function chipsOn(id, v) { [].forEach.call($(id).children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
+  function modoAgendaDir() {
+    var usarAgenda = dir.origen === 'llamada' || dir.modo === 'elegir';
+    $('dCuando').hidden = dir.origen !== 'sin_cita';
+    $('dAgenda').hidden = !usarAgenda;
+    if (usarAgenda && !$('dDias').children.length) cargarDiasDir();
+  }
+  function cargarDiasDir() {
+    $('dDias').textContent = ''; $('dHoras').innerHTML = '<div class="msg">Cargando días…</div>';
+    llamar({ accion: 'horas_directa', servicio: $('dSvc').value, adicionales: dir.adic }).then(function (j) {
+      if (!dir) return;
+      if (!j || !j.ok) { $('dHoras').innerHTML = ''; $('dHoras').appendChild(el('div', 'msg', errorTxt(j))); return; }
+      var NOMD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+      j.dias.forEach(function (x) {
+        var dt = parteFecha(x.fecha), b = el('button'); b.type = 'button'; b.disabled = !x.abierto; b.setAttribute('data-f', x.fecha);
+        b.appendChild(el('small', null, x.fecha === datos.hoy ? 'hoy' : NOMD[dt.getDay()])); b.appendChild(el('b', null, String(dt.getDate())));
+        b.addEventListener('click', function () { elegirDiaDir(x.fecha); });
+        $('dDias').appendChild(b);
+      });
+      $('dHoras').innerHTML = '<div class="msg">Elige un día</div>';
+    });
+  }
+  function elegirDiaDir(f) {
+    dir.fecha = f; dir.hora = null;
+    [].forEach.call($('dDias').children, function (b) { b.classList.toggle('on', b.getAttribute('data-f') === f); });
+    $('dHoras').innerHTML = '<div class="msg">Buscando horas libres…</div>';
+    llamar({ accion: 'horas_directa', servicio: $('dSvc').value, adicionales: dir.adic, fecha: f }).then(function (j) {
+      if (!dir || dir.fecha !== f) return;
+      var g = $('dHoras'); g.textContent = '';
+      if (!j || !j.ok) { g.appendChild(el('div', 'msg', errorTxt(j))); return; }
+      if (!j.slots.length) { g.appendChild(el('div', 'msg', 'No hay horas libres este día.')); return; }
+      j.slots.forEach(function (sl) {
+        var b = el('button', null, sl.lbl); b.type = 'button';
+        b.addEventListener('click', function () { dir.hora = sl.key; [].forEach.call(g.children, function (x) { x.classList.toggle('on', x === b); }); });
+        g.appendChild(b);
+      });
+    });
+  }
+  function abrirDirecta() {
+    if (!datos || !(datos.servicios || []).length) { aviso('No tienes servicios asignados. Pídele al estudio que te los asigne.'); return; }
+    dir = { origen: 'sin_cita', modo: 'ahora', adic: [], fecha: null, hora: null };
+    var sel = $('dSvc'); sel.textContent = ''; var grupos = {};
+    datos.servicios.forEach(function (x) {
+      var g = grupos[x.categoria || 'Servicios']; if (!g) { g = grupos[x.categoria || 'Servicios'] = document.createElement('optgroup'); g.label = x.categoria || 'Servicios'; sel.appendChild(g); }
+      var o = document.createElement('option'); o.value = x.id; o.textContent = x.nombre + (x.precio != null ? ' · ' + money(x.precio) : ''); g.appendChild(o);
+    });
+    $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = '';
+    chipsOn('dOrigen', 'sin_cita'); chipsOn('dModo', 'ahora');
+    $('dModo').children[0].textContent = 'Ahora (' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ')';
+    pintarAdicDir(); resumenDir(false); modoAgendaDir();
+    $('veloD').hidden = false; document.body.style.overflow = 'hidden';
+  }
+  function cerrarDirecta() { $('veloD').hidden = true; document.body.style.overflow = ''; dir = null; }
+  $('fabDirecta').addEventListener('click', abrirDirecta);
+  $('dCan').addEventListener('click', cerrarDirecta);
+  $('veloD').addEventListener('click', function (e) { if (e.target === $('veloD')) cerrarDirecta(); });
+  $('dSvc').addEventListener('change', function () { dir.adic = []; dir.hora = null; pintarAdicDir(); resumenDir(false); if (!$('dAgenda').hidden) { $('dDias').textContent = ''; cargarDiasDir(); } });
+  $('dOrigen').addEventListener('click', function (e) { var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return; dir.origen = v; chipsOn('dOrigen', v); modoAgendaDir(); });
+  $('dModo').addEventListener('click', function (e) { var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return; dir.modo = v; chipsOn('dModo', v); modoAgendaDir(); });
+  $('dOk').addEventListener('click', function () {
+    if (!dir) return;
+    var nom = $('dNom').value.trim(); if (!nom) { aviso('Escribe el nombre de la clienta'); $('dNom').focus(); return; }
+    var ahora = dir.origen === 'sin_cita' && dir.modo === 'ahora';
+    if (!ahora && (!dir.fecha || !dir.hora)) { aviso('Elige el día y la hora'); return; }
+    var ok = $('dOk'); ok.disabled = true;
+    llamar({ accion: 'crear_directa', servicio: $('dSvc').value, adicionales: dir.adic, origen: dir.origen, ahora: ahora, fecha: dir.fecha, hora: dir.hora, nombre: nom, telefono: $('dTel').value })
+      .then(function (j) {
+        ok.disabled = false;
+        if (j && j.ok) { cerrarDirecta(); aviso('Cita registrada'); ref = j.cita.fecha; if (modo !== 'dia') modo = 'dia'; cargar(); }
+        else aviso(j && j.error === 'falta_nombre' ? 'Escribe el nombre de la clienta' : (j && j.error === 'servicio_invalido' ? 'Ese servicio ya no está disponible.' : errorTxt(j)));
+      });
+  });
+
   function cambiar(m) { modo = m; try { localStorage.setItem('annlyAgendaModo', m); } catch (e) {} if (datos) pintar(); }
   document.getElementById('vDia').addEventListener('click', function () { cambiar('dia'); });
   document.getElementById('vSem').addEventListener('click', function () { cambiar('semana'); });
@@ -537,7 +686,7 @@ body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc butto
     return fetch(URL_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(/^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }); }
+        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); $('fabDirecta').hidden = false; pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }); }
         else if (x.s === 404) error('Enlace no disponible', 'Este enlace ya no funciona. Pídele a quien administra el negocio uno nuevo.');
         else if (!datos) error('No pude cargar tu agenda', 'Revisa tu conexión y toca Actualizar.');
       })

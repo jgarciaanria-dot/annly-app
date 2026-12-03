@@ -16,6 +16,9 @@
 //   { accion: "reprogramar", cita, fecha, hora } → mueve la cita (misma regla de horarios que el panel). Esta SÍ
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
+//   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada, ahora?, fecha?, hora?, nombre, telefono? }
+//                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
 // "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
 //
 // "Verify JWT" APAGADO (el visitante no tiene sesión; el token hace de llave).
@@ -116,6 +119,82 @@ Deno.serve(async (req) => {
       return data;
     };
 
+
+    // ---- Horas libres de la profesional (misma regla que horarios.js) ----
+    // Horario: el de la profesional (de la sede o la principal) → el de la sede → el del negocio.
+    const horarioDe = async (locationId: unknown, durMin: number, excluirId: string | null) => {
+      const [{ data: hEmp }, { data: locs }] = await Promise.all([
+        sb.from("employee_schedules").select("horario_estructurado, location_id").eq("employee_id", E).not("horario_estructurado", "is", null),
+        sb.from("locations").select("id, is_main, horario_estructurado").eq("business_id", B),
+      ]);
+      const sede = (locs || []).find((l: any) => l.id === locationId) || (locs || []).find((l: any) => l.is_main) || null;
+      const filaEmp = (hEmp || []).find((x: any) => sede && x.location_id === sede.id) || (hEmp || []).find((x: any) => !x.location_id) || (hEmp || [])[0];
+      const horario = filaEmp?.horario_estructurado || sede?.horario_estructurado || neg?.horario_estructurado || null;
+      const filtroSede = sede ? `location_id.eq.${sede.id},location_id.is.null` : null;
+      const hasta = fechaPanama(DIAS_REPROGRAMAR);
+      let qD = sb.from("blocked_dates").select("fecha").eq("business_id", B).gte("fecha", hoy).lte("fecha", hasta);
+      if (filtroSede) qD = qD.or(filtroSede);
+      const { data: bloqD } = await qD;
+      const diasBloq = new Set((bloqD || []).map((x: any) => x.fecha));
+      const dias = () => {
+        const out: { fecha: string; abierto: boolean }[] = [];
+        for (let i = 0; i <= DIAS_REPROGRAMAR; i++) { const f = fechaPanama(i); out.push({ fecha: f, abierto: abierto(cfgDia(horario, dowDe(f))) && !diasBloq.has(f) }); }
+        return out;
+      };
+      const slotsDe = async (fecha: string) => {
+        const c = cfgDia(horario, dowDe(fecha));
+        if (!abierto(c) || diasBloq.has(fecha)) return [] as { key: string; lbl: string }[];
+        const ini = aMin(c.abre), fin = aMin(c.cierra);
+        let qH = sb.from("blocked_hours").select("hora").eq("business_id", B).eq("fecha", fecha);
+        if (filtroSede) qH = qH.or(filtroSede);
+        const [{ data: bloqH }, { data: ocup }] = await Promise.all([
+          qH,
+          sb.from("appointments").select("id, hora, duracion_min, estado").eq("business_id", B).eq("employee_id", E).eq("fecha", fecha),
+        ]);
+        const horasBloq = new Set((bloqH || []).map((x: any) => String(x.hora)));
+        const otras = (ocup || []).filter((o: any) => o.id !== excluirId && !OCULTAS.includes(String(o.estado || "").toLowerCase()));
+        const ahora = fecha === hoy ? minutosAhoraPanama() : -1;
+        const out: { key: string; lbl: string }[] = [];
+        for (let t = ini; t <= fin; t += PASO_MIN) {
+          if (t <= ahora || horasBloq.has(aKey(t))) continue;
+          const choca = otras.some((o: any) => { const oi = aMin(o.hora), od = Number(o.duracion_min) || 60; return t < oi + od && t + durMin > oi; });
+          if (!choca) out.push({ key: aKey(t), lbl: aLbl(t) });
+        }
+        return out;
+      };
+      return { dias, slotsDe, hasta };
+    };
+
+    // ---- Servicios que hace la profesional (los asignados en Equipo; si no tiene, todos los activos) ----
+    const serviciosDe = async () => {
+      const ids = (porServicio || []).map((x: any) => x.service_id);
+      let q = sb.from("services").select("id, nombre, categoria, precio, dur_min, duracion_minutos, adicionales, orden, es_doble").eq("business_id", B).eq("activo", true);
+      if (ids.length) q = q.in("id", ids);
+      const { data } = await q.order("categoria").order("orden");
+      return (data || []).filter((x: any) => !x.es_doble);
+    };
+    // Precio, duración y texto de los adicionales elegidos: [{ g: grupo, o: opción }]
+    const armarServicio = (svc: any, elegidos: unknown) => {
+      const grupos = Array.isArray(svc.adicionales) ? svc.adicionales : [];
+      const lista = Array.isArray(elegidos) ? elegidos : [];
+      const sel: { nombre: string; precio: number; min: number }[] = [];
+      const usados = new Set<number>();
+      for (const e of lista as any[]) {
+        const g = grupos[Number(e?.g)], o = g?.opciones?.[Number(e?.o)];
+        if (!g || !o) continue;
+        if (!g.multi && usados.has(Number(e.g))) continue;
+        usados.add(Number(e.g));
+        sel.push({ nombre: String(o.nombre || ""), precio: Number(o.precio) || 0, min: Number(o.min) || 0 });
+      }
+      const base = Number(svc.precio) || 0, durBase = Number(svc.dur_min || svc.duracion_minutos) || 60;
+      return {
+        precio: base > 0 ? r2(base + sel.reduce((t, a) => t + a.precio, 0)) : 0,
+        consultar: base <= 0,
+        dur: durBase + sel.reduce((t, a) => t + a.min, 0),
+        texto: sel.length ? "Adicionales: " + sel.map((a) => a.nombre + (a.precio ? " (+$" + a.precio.toFixed(2) + ")" : "") + (a.min ? " (+" + a.min + " min)" : "")).join(" · ") : "",
+      };
+    };
+
     // ---------- Marcar una cita como completada (solo su registro) ----------
     if (accion === "completar") {
       const cita = await leerCita(cuerpo?.cita);
@@ -154,53 +233,11 @@ Deno.serve(async (req) => {
       const { data: reg } = await sb.from("agenda_prof_registros").select("id").eq("appointment_id", cita.id).maybeSingle();
       if (reg) return resp({ ok: false, error: "cita_completada" }, 409);
 
-      // Horario: el de la profesional (de la sede de la cita o la principal) → el de la sede → el del negocio
-      const [{ data: hEmp }, { data: locs }] = await Promise.all([
-        sb.from("employee_schedules").select("horario_estructurado, location_id").eq("employee_id", E).not("horario_estructurado", "is", null),
-        sb.from("locations").select("id, is_main, horario_estructurado").eq("business_id", B),
-      ]);
-      const sede = (locs || []).find((l: any) => l.id === cita.location_id) || (locs || []).find((l: any) => l.is_main) || null;
-      const filaEmp = (hEmp || []).find((x: any) => sede && x.location_id === sede.id) || (hEmp || []).find((x: any) => !x.location_id) || (hEmp || [])[0];
-      const horario = filaEmp?.horario_estructurado || sede?.horario_estructurado || neg?.horario_estructurado || null;
-      const durMin = Number(cita.duracion_min) || 60;
-      const filtroSede = sede ? `location_id.eq.${sede.id},location_id.is.null` : null;
-
-      const desde = hoy, hasta = fechaPanama(DIAS_REPROGRAMAR);
-      let qD = sb.from("blocked_dates").select("fecha").eq("business_id", B).gte("fecha", desde).lte("fecha", hasta);
-      if (filtroSede) qD = qD.or(filtroSede);
-      const { data: bloqD } = await qD;
-      const diasBloq = new Set((bloqD || []).map((x: any) => x.fecha));
-
-      const slotsDe = async (fecha: string) => {
-        const c = cfgDia(horario, dowDe(fecha));
-        if (!abierto(c) || diasBloq.has(fecha)) return [];
-        const ini = aMin(c.abre), fin = aMin(c.cierra);
-        let qH = sb.from("blocked_hours").select("hora").eq("business_id", B).eq("fecha", fecha);
-        if (filtroSede) qH = qH.or(filtroSede);
-        const [{ data: bloqH }, { data: ocup }] = await Promise.all([
-          qH,
-          sb.from("appointments").select("id, hora, duracion_min, estado").eq("business_id", B).eq("employee_id", E).eq("fecha", fecha),
-        ]);
-        const horasBloq = new Set((bloqH || []).map((x: any) => String(x.hora)));
-        const otras = (ocup || []).filter((o: any) => o.id !== cita.id && !OCULTAS.includes(String(o.estado || "").toLowerCase()));
-        const ahora = fecha === hoy ? minutosAhoraPanama() : -1;
-        const out: { key: string; lbl: string }[] = [];
-        for (let t = ini; t <= fin; t += PASO_MIN) {
-          if (t <= ahora || horasBloq.has(aKey(t))) continue;
-          const choca = otras.some((o: any) => { const oi = aMin(o.hora), od = Number(o.duracion_min) || 60; return t < oi + od && t + durMin > oi; });
-          if (!choca) out.push({ key: aKey(t), lbl: aLbl(t) });
-        }
-        return out;
-      };
+      const { dias, slotsDe, hasta } = await horarioDe(cita.location_id, Number(cita.duracion_min) || 60, cita.id);
 
       if (accion === "disponibilidad") {
-        const dias: { fecha: string; abierto: boolean }[] = [];
-        for (let i = 0; i <= DIAS_REPROGRAMAR; i++) {
-          const f = fechaPanama(i);
-          dias.push({ fecha: f, abierto: abierto(cfgDia(horario, dowDe(f))) && !diasBloq.has(f) });
-        }
         const fecha = fechaOk(cuerpo?.fecha) && cuerpo.fecha >= hoy && cuerpo.fecha <= hasta ? cuerpo.fecha : null;
-        return resp({ ok: true, dias, fecha, slots: fecha ? await slotsDe(fecha) : [] });
+        return resp({ ok: true, dias: dias(), fecha, slots: fecha ? await slotsDe(fecha) : [] });
       }
 
       // reprogramar
@@ -211,6 +248,57 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("appointments").update({ fecha, hora: aKey(aMin(hora)) }).eq("id", cita.id).eq("business_id", B).eq("employee_id", E);
       if (error) { console.error("agenda-profesional reprogramar", error); return resp({ ok: false, error: "hora_no_disponible" }, 409); }
       return resp({ ok: true });
+    }
+
+
+    // ---------- Cita directa: llegó sin cita o llamó por teléfono ----------
+    // Crea una cita REAL (confirmada, sin abono): bloquea el horario, el negocio la ve y entra a Finanzas
+    // como cualquier otra. Al negocio le llega el correo de "Nueva cita" (webhook de appointments).
+    if (accion === "horas_directa" || accion === "crear_directa") {
+      const { data: svc } = await sb.from("services").select("id, nombre, categoria, precio, dur_min, duracion_minutos, adicionales, es_doble, activo")
+        .eq("id", esUuid(cuerpo?.servicio) ? cuerpo.servicio : "00000000-0000-0000-0000-000000000000").eq("business_id", B).maybeSingle();
+      const permitidos = (porServicio || []).map((x: any) => String(x.service_id));
+      if (!svc || !svc.activo || svc.es_doble || (permitidos.length && !permitidos.includes(String(svc.id)))) return resp({ ok: false, error: "servicio_invalido" }, 400);
+      const armado = armarServicio(svc, cuerpo?.adicionales);
+      const { dias, slotsDe, hasta } = await horarioDe(null, armado.dur, null);
+
+      if (accion === "horas_directa") {
+        const fecha = fechaOk(cuerpo?.fecha) && cuerpo.fecha >= hoy && cuerpo.fecha <= hasta ? cuerpo.fecha : null;
+        return resp({ ok: true, dias: dias(), fecha, slots: fecha ? await slotsDe(fecha) : [], precio: armado.consultar ? null : armado.precio, duracion: armado.dur });
+      }
+
+      const nombre = String(cuerpo?.nombre || "").trim().slice(0, 80);
+      const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
+      const origen = cuerpo?.origen === "llamada" ? "llamada" : "sin_cita";
+      if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
+      let fecha: string, hora: string;
+      if (origen === "sin_cita" && cuerpo?.ahora) {
+        // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
+        const m = Math.floor(minutosAhoraPanama() / 5) * 5;
+        fecha = hoy; hora = aKey(m);
+      } else {
+        fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
+        if (!fechaOk(fecha) || fecha < hoy || fecha > hasta || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+        const libres = await slotsDe(fecha);
+        if (!libres.some((x) => x.key === aKey(aMin(hora)))) return resp({ ok: false, error: "hora_no_disponible" }, 409);
+        hora = aKey(aMin(hora));
+      }
+      const etiqueta = origen === "llamada" ? "Por llamada" : "Llegó sin cita";
+      const nota = "[Cita directa · " + etiqueta + " · registrada por " + emp.nombre + "]" + (armado.texto ? " " + armado.texto : "");
+      const id = crypto.randomUUID();
+      const { error } = await sb.from("appointments").insert({
+        id, business_id: B, employee_id: E, service_id: svc.id,
+        cliente_nombre: nombre, cliente_telefono: telefono || null, cliente_correo: null, nota,
+        servicio_nombre: svc.nombre, categoria: svc.categoria || null,
+        precio_total: armado.precio, precio_final: armado.precio, precio_es_consultar: armado.consultar,
+        fecha, hora, duracion_min: armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
+        estado: "confirmada", cita_id_externo: "directa-" + Date.now(),
+      });
+      if (error) {
+        console.error("agenda-profesional crear_directa", error);
+        return resp({ ok: false, error: /HORARIO_OCUPADO/.test(error.message || "") ? "hora_no_disponible" : "no_disponible" }, /HORARIO_OCUPADO/.test(error.message || "") ? 409 : 500);
+      }
+      return resp({ ok: true, cita: { id, fecha, hora } });
     }
 
     if (accion) return resp({ ok: false, error: "accion_desconocida" }, 400);
@@ -247,6 +335,14 @@ Deno.serve(async (req) => {
         precio: c.precio_es_consultar ? null : (Number(c.precio_total) || 0), pct: pctDe(c.service_id), doble: !!c.grupo_cita_id,
       })),
       completadas: (regs || []).map(mapReg),
+      servicios: (await serviciosDe()).map((x: any) => ({
+        id: x.id, nombre: x.nombre, categoria: x.categoria || "", precio: Number(x.precio) > 0 ? Number(x.precio) : null,
+        duracion: Number(x.dur_min || x.duracion_minutos) || 60,
+        adicionales: (Array.isArray(x.adicionales) ? x.adicionales : []).map((g: any) => ({
+          grupo: g.grupo || "", multi: !!g.multi,
+          opciones: (g.opciones || []).map((o: any) => ({ nombre: o.nombre || "", precio: Number(o.precio) || 0, min: Number(o.min) || 0 })),
+        })),
+      })),
     });
   } catch (e) {
     console.error("agenda-profesional", e);
