@@ -34,7 +34,8 @@ const OCULTAS = ["cancelada", "cancelado", "rechazado"];
 const CAMPOS_REG = "appointment_id, fecha, monto_servicio, comision_pct, comision_monto";
 
 // ---- Horarios: misma regla que horarios.js (agenda pública y panel) ----
-const PASO_MIN = 30, EXTRA_TRAS_CIERRE_MIN = 60;
+// La hora de cierre es la última hora en que se recibe a un cliente, dure lo que dure el servicio.
+const PASO_MIN = 30;
 const POR_DEFECTO = { abre: "8:00", cierra: "16:00" };
 const aMin = (t: unknown) => { const [h, m] = String(t || "0:00").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 const aKey = (min: number) => Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
@@ -185,7 +186,6 @@ Deno.serve(async (req) => {
         const ahora = fecha === hoy ? minutosAhoraPanama() : -1;
         const out: { key: string; lbl: string }[] = [];
         for (let t = ini; t <= fin; t += PASO_MIN) {
-          if (t + durMin > fin + EXTRA_TRAS_CIERRE_MIN) break;
           if (t <= ahora || horasBloq.has(aKey(t))) continue;
           const choca = otras.some((o: any) => { const oi = aMin(o.hora), od = Number(o.duracion_min) || 60; return t < oi + od && t + durMin > oi; });
           if (!choca) out.push({ key: aKey(t), lbl: aLbl(t) });

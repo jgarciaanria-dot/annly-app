@@ -13,10 +13,12 @@
 
   const PASO_MIN = 30;                                  // cada cuánto se ofrece una hora
   const POR_DEFECTO = { abre: '8:00', cierra: '16:00' }; // si el negocio aún no configuró horario
-  // Regla de cierre: la hora de cierre es la última hora en que se RECIBE un cliente, y un
-  // servicio puede terminar como máximo este tiempo después del cierre.
-  // Ej. cierre 6:00 PM: manicure de 1 h → hasta 6:00 PM · servicio de 2 h → hasta 5:00 PM.
-  const EXTRA_TRAS_CIERRE_MIN = 60;
+  // Regla de cierre: la hora de cierre es la última hora en que se RECIBE un cliente, sin importar
+  // cuánto dure el servicio (puede terminar después del cierre).
+  // Ej. cierre 6:00 PM: manicure de 1 h → hasta 6:00 PM · combo de 3 h 30 → también hasta 6:00 PM.
+  // Lo único que quita una hora es que choque con otra cita (solapa) o con un bloqueo.
+  // (Antes el servicio podía terminar como máximo 60 min después del cierre; se quitó ese tope.)
+  const EXTRA_TRAS_CIERRE_MIN = null;
 
   function timeToMin(t) {
     const [h, m] = String(t || '0:00').split(':').map(Number);
@@ -80,18 +82,15 @@
 
   // Horas del día: [{ key:'9:30', lbl:'9:30 AM' }, …] cada 30 min, desde la apertura
   // hasta la hora de cierre inclusive.
-  // durMin: duración del servicio. Si se pasa, solo se ofrecen horas en que el servicio termina
-  // a más tardar EXTRA_TRAS_CIERRE_MIN después del cierre. Sin durMin (p. ej. la grilla de
-  // Bloqueos) se listan todas las horas del día.
+  // durMin: duración del servicio. Se acepta por compatibilidad, pero ya no recorta horas: cualquier
+  // servicio puede empezar hasta la hora de cierre. Los choques con otras citas los quita solapa().
   // fecha: Date del día. Si es hoy, solo se ofrecen horas que aún no pasaron (salvo incluirPasadas).
   function generarSlots({ horarios, fecha, modo = 'interseccion', incluirPasadas = false, ahora = new Date(), durMin = null }) {
     const dow = fecha.getDay();
     const r = rangoDelDia(horarios, dow, modo);
     if (!r) return [];
-    const dur = parseInt(durMin, 10) || 0;
     const slots = [];
     for (let t = r.ini; t <= r.fin; t += PASO_MIN) {
-      if (dur && t + dur > r.fin + EXTRA_TRAS_CIERRE_MIN) break;
       slots.push({ key: minToKey(t), lbl: minToLabel(t) });
     }
     const esHoy = fecha.getFullYear() === ahora.getFullYear() && fecha.getMonth() === ahora.getMonth() && fecha.getDate() === ahora.getDate();
