@@ -5,8 +5,8 @@
 //
 // 1) Database Webhook de Supabase sobre `appointments` (INSERT y UPDATE) —
 //    Postgres llama esta función solo, sin que ningún código JS la invoque.
-//    Manda correo al cliente Y al dueño cuando hay cita nueva, reprogramada
-//    o cancelada. Si el negocio tiene más de una sucursal activa, el correo
+//    Manda correo al cliente, al dueño y a la profesional de la cita (si tiene
+//    correo en su ficha) cuando hay cita nueva, reprogramada o cancelada. Si el negocio tiene más de una sucursal activa, el correo
 //    muestra la sucursal de la cita (nombre, dirección, "Cómo llegar") y usa
 //    su WhatsApp y su dirección.
 //    En la cancelación explica qué pasó con el abono (saldo a favor,
@@ -691,10 +691,13 @@ async function manejarWebhookCita(payload) {
 
   // Profesional con quien se reservó (garantía para el cliente y aviso para el negocio)
   let profesional = null;
+  let correoProfesional = null;
   if (cita.employee_id) {
-    const { data: emp, error: errEmp } = await sb.from("employees").select("nombre").eq("id", cita.employee_id).maybeSingle();
+    const { data: emp, error: errEmp } = await sb.from("employees").select("nombre, correo").eq("id", cita.employee_id).maybeSingle();
     if (errEmp) console.error("No se pudo leer el profesional:", errEmp);
     profesional = emp?.nombre || null;
+    const correoEmp = String(emp?.correo || "").trim();
+    if (/^\S+@\S+\.\S+$/.test(correoEmp)) correoProfesional = correoEmp;
   }
 
   const sucursal = await leerSucursalCita(cita);
@@ -717,6 +720,16 @@ async function manejarWebhookCita(payload) {
     const { asunto, html } = armarCorreoCita("dueno", tipo, cita, negocio, profesional, sucursal, pagoAutomatico);
     for (const correo of correosDelNegocio(negocio, correoDueno)) {
       envios.push(enviarCorreo(correo, "Annly", asunto, html, `dueno|${base}|${correo}`));
+    }
+  }
+  // Aviso a la profesional de la cita (si tiene correo en su ficha): nueva, abono confirmado, reprogramada o cancelada.
+  // No se le avisa mientras el abono está por confirmar (aún no es una cita firme), ni si su correo ya es uno de los del negocio.
+  if (correoProfesional && tipo !== "por_confirmar") {
+    const yaLoRecibe = correosDelNegocio(negocio, correoDueno).some((x) => x.toLowerCase() === correoProfesional.toLowerCase());
+    if (!yaLoRecibe) {
+      const tipoProf = tipo === "abono_confirmado" ? "nueva" : tipo;
+      const { asunto, html } = armarCorreoCita("dueno", tipoProf, cita, negocio, profesional, sucursal, pagoAutomatico);
+      envios.push(enviarCorreo(correoProfesional, "Annly", asunto, html, `prof|${base}|${correoProfesional}`));
     }
   }
 

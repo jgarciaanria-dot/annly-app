@@ -76,6 +76,44 @@ button.act:disabled{opacity:.6}
 .inst .act{padding:10px 18px}
 .inst-ios{font-size:13px;color:var(--soft);margin-top:6px}
 .pie{text-align:center;font-size:12px;color:var(--soft);margin-top:22px}
+/* ---- Indicador de ingresos, completar y reprogramar (solo para la profesional) ---- */
+.ind{background:var(--purple);color:var(--onp);border-radius:18px;padding:13px 15px;margin:8px 0 4px}
+.ind .t{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.85}
+.ind .n{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.ind .n small{display:block;font-size:11.5px;opacity:.8;font-weight:600}
+.ind .n b{font-size:19px}
+.ind .barra-p{height:6px;border-radius:99px;background:rgba(255,255,255,.25);margin-top:10px;overflow:hidden}
+.ind .barra-p i{display:block;height:100%;background:currentColor;border-radius:99px}
+.ind .p{font-size:12.5px;margin-top:5px;opacity:.9}
+.acciones{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bcita{border:1px solid var(--purple);background:var(--purple);color:var(--onp);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.bcita.sec{background:var(--card);color:var(--purple);border-color:var(--line)}
+.bcita:disabled{opacity:.5}
+.tag.hecha{background:var(--greenbg);color:var(--green);margin-top:0}
+.velo{position:fixed;inset:0;background:rgba(20,14,26,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.velo[hidden]{display:none}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sheet h2{margin:0;font-size:19px}
+.sheet .sub{color:var(--soft);font-size:14px;margin:2px 0 6px}
+.sheet .l{font-size:12.5px;font-weight:700;color:var(--soft);margin:14px 0 6px}
+.dias{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.dias button{flex:none;width:54px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:7px 0;font-family:inherit;cursor:pointer;text-align:center}
+.dias button small{display:block;font-size:11px;color:var(--soft);font-weight:600;text-transform:capitalize}
+.dias button b{font-size:17px}
+.dias button:disabled{opacity:.35;cursor:default}
+.dias button.on{background:var(--purple);border-color:var(--purple);color:var(--onp)}
+.dias button.on small{color:inherit}
+.horas{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.horas button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 0;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+.horas button.on{background:var(--purple);border-color:var(--purple);color:var(--onp)}
+.horas .msg{grid-column:1/-1;color:var(--soft);font-size:14px;text-align:center;padding:10px 0}
+.sheet .nota{font-size:12.5px;color:var(--soft);margin-top:12px}
+.sheet .acc{display:flex;gap:8px;margin-top:14px}
+.sheet .acc button{flex:1;border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sheet .acc button.pri{background:var(--purple);border-color:var(--purple);color:var(--onp)}
+.sheet .acc button:disabled{opacity:.45}
+.aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
+.aviso[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -85,9 +123,23 @@ button.act:disabled{opacity:.6}
     <button class="act" id="refrescar" type="button" hidden>Actualizar</button>
   </header>
   <div class="barra"><div class="seg" role="tablist"><button type="button" id="vDia" class="on">Día</button><button type="button" id="vSem">Semana</button><button type="button" id="vMes">Calendario</button></div></div>
+  <div class="ind" id="ind" hidden></div>
   <div id="nav"></div>
   <main id="lista"><div class="vacio">Cargando tu agenda…</div></main>
   <div class="pie" id="pie" hidden></div>
+  <div class="velo" id="velo" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rpTit">
+      <h2 id="rpTit">Reprogramar cita</h2>
+      <div class="sub" id="rpSub"></div>
+      <div class="l">Nuevo día</div>
+      <div class="dias" id="rpDias"></div>
+      <div class="l">Nueva hora</div>
+      <div class="horas" id="rpHoras"><div class="msg">Elige un día</div></div>
+      <div class="nota">La clienta recibe un correo con el nuevo horario. Para cancelar una cita, habla con el estudio.</div>
+      <div class="acc"><button type="button" id="rpCan">Cerrar</button><button type="button" class="pri" id="rpOk" disabled>Confirmar</button></div>
+    </div>
+  </div>
+  <div class="aviso" id="aviso" hidden></div>
   <div class="inst" id="instalar" hidden><button class="act" id="instalarBtn" type="button" hidden>Instalar en tu celular</button><div class="inst-ios" id="instalarIos" hidden>En iPhone: toca <b>Compartir</b> y luego <b>Agregar a inicio</b> para tenerla como app.</div></div>
 </div>
 <script src="/instalable.js?v=3"></script>
@@ -165,8 +217,9 @@ button.act:disabled{opacity:.6}
     if (t) { var wa = el('a', 'wa'); wa.href = 'https://wa.me/' + (t.length === 8 ? '507' + t : t); wa.target = '_blank'; wa.rel = 'noopener'; wa.setAttribute('aria-label', 'Escribir por WhatsApp a ' + (c.nombre || c.cliente || 'la clienta')); wa.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>'; wa.appendChild(el('span', 'wn', c.telefono)); wa.appendChild(el('span', 'wc', 'Contactar')); cl.appendChild(wa); }
     inf.appendChild(cl);
     if (c.estado === 'por_confirmar' || c.estado === 'pendiente') inf.appendChild(el('span', 'tag pc', 'Por confirmar'));
-    else inf.appendChild(el('span', 'tag ok', 'Confirmada'));
+    else if (!REG[c.id]) inf.appendChild(el('span', 'tag ok', 'Confirmada'));
     if (c.sede) inf.appendChild(el('span', 'tag sd', c.sede));
+    if (datos) { var ac = accionesCita(c); if (ac) inf.appendChild(ac); }
     card.appendChild(hr); card.appendChild(inf); return card;
   }
   function titDia(f, n, hoy) {
@@ -185,6 +238,8 @@ button.act:disabled{opacity:.6}
     document.getElementById('vDia').className = modo === 'dia' ? 'on' : '';
     document.getElementById('vSem').className = modo === 'semana' ? 'on' : '';
     document.getElementById('vMes').className = modo === 'mes' ? 'on' : '';
+    REG = {}; (d.completadas || []).forEach(function (r) { REG[r.cita] = r; });
+    pintarIndicador(d);
     MIN = suma(d.hoy, -7); MAX = suma(d.hoy, 60);
     if (!ref) ref = d.hoy;
     var por = {}; d.citas.forEach(function (c) { (por[c.fecha] = por[c.fecha] || []).push(c); });
@@ -249,6 +304,125 @@ button.act:disabled{opacity:.6}
       }
     }
   }
+  // =================== Solo para la profesional: completar, indicador de ingresos y reprogramar ===================
+  // "Completar" se guarda en su registro propio (no cambia la cita ni las finanzas del negocio).
+  // "Reprogramar" sí mueve la cita real, con las mismas reglas de horario del panel; no se puede cancelar desde aquí.
+  var REG = {};
+  function $(id) { return document.getElementById(id); }
+  function money(n) { return '$' + (Number(n) || 0).toFixed(2); }
+  var avisoT = null;
+  function aviso(t) { var a = $('aviso'); a.textContent = t; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(function () { a.hidden = true; }, 3000); }
+  var ERRORES = {
+    cita_futura: 'Solo puedes completar citas de hoy o días anteriores.', cita_doble: 'Es una cita doble: pídele al estudio que la reprograme.',
+    cita_por_confirmar: 'Esta cita aún tiene el abono por confirmar.', cita_pasada: 'Esa cita ya pasó.', cita_completada: 'Ya la marcaste como completada.',
+    hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.'
+  };
+  function llamar(obj) {
+    var b = /^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }, k;
+    for (k in obj) b[k] = obj[k];
+    return fetch(URL_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .catch(function () { return { ok: false, error: 'sin_conexion' }; });
+  }
+  function errorTxt(j) { return (j && ERRORES[j.error]) || (j && j.error === 'sin_conexion' ? 'Sin conexión. Inténtalo de nuevo.' : 'No se pudo guardar. Inténtalo de nuevo.'); }
+
+  function pintarIndicador(d) {
+    var box = $('ind'), lun = lunesDe(d.hoy), mes = d.hoy.slice(0, 7), t = { h: 0, s: 0, m: 0 };
+    (d.completadas || []).forEach(function (r) {
+      if (r.fecha === d.hoy) t.h += r.comision;
+      if (r.fecha >= lun && r.fecha <= d.hoy) t.s += r.comision;
+      if (r.fecha.slice(0, 7) === mes) t.m += r.comision;
+    });
+    var deHoy = d.citas.filter(function (c) { return c.fecha === d.hoy; }), hechas = deHoy.filter(function (c) { return REG[c.id]; }).length;
+    box.textContent = '';
+    box.appendChild(el('div', 't', 'Tus ingresos'));
+    var n = el('div', 'n');
+    [['Hoy', t.h], ['Semana', t.s], ['Mes', t.m]].forEach(function (x) { var c = el('div'); c.appendChild(el('small', null, x[0])); c.appendChild(el('b', null, money(x[1]))); n.appendChild(c); });
+    box.appendChild(n);
+    if (deHoy.length) {
+      var bp = el('div', 'barra-p'), i = el('i'); i.style.width = Math.round(hechas / deHoy.length * 100) + '%'; bp.appendChild(i); box.appendChild(bp);
+      box.appendChild(el('div', 'p', hechas === deHoy.length ? '¡Completaste todas tus citas de hoy!' : hechas + ' de ' + deHoy.length + (deHoy.length === 1 ? ' cita completada hoy' : ' citas completadas hoy')));
+    }
+    box.hidden = false;
+  }
+
+  function accionesCita(c) {
+    var hoy = datos.hoy, r = REG[c.id], f = el('div', 'acciones'), b;
+    if (r) {
+      f.appendChild(el('span', 'tag hecha', '✓ Completada · tu comisión ' + money(r.comision)));
+      b = el('button', 'bcita sec', 'Deshacer'); b.type = 'button';
+      b.addEventListener('click', function () { b.disabled = true; llamar({ accion: 'deshacer', cita: c.id }).then(function (j) { if (j && j.ok) cargar(); else { b.disabled = false; aviso(errorTxt(j)); } }); });
+      f.appendChild(b); return f;
+    }
+    if (c.fecha <= hoy) {
+      b = el('button', 'bcita', 'Completar'); b.type = 'button';
+      b.addEventListener('click', function () {
+        var obj = { accion: 'completar', cita: c.id };
+        if (c.precio == null) { var m = prompt('¿Cuánto fue el total del servicio?', ''); if (m === null) return; obj.monto = parseFloat(String(m).replace(',', '.')); if (isNaN(obj.monto)) { aviso('Escribe un monto válido'); return; } }
+        b.disabled = true;
+        llamar(obj).then(function (j) { if (j && j.ok) { aviso('¡Cita completada! +' + money(j.registro && j.registro.comision)); cargar(); } else { b.disabled = false; aviso(errorTxt(j)); } });
+      });
+      f.appendChild(b);
+    }
+    if (c.fecha >= hoy && !c.doble && c.estado === 'confirmada') {
+      b = el('button', 'bcita sec', 'Reprogramar'); b.type = 'button';
+      b.addEventListener('click', function () { abrirReprogramar(c); });
+      f.appendChild(b);
+    }
+    return f.childNodes.length ? f : null;
+  }
+
+  // ---- Hoja de reprogramar ----
+  var rp = null;
+  function abrirReprogramar(c) {
+    rp = { cita: c, fecha: null, hora: null };
+    $('rpSub').textContent = (c.cliente || 'Cliente') + ' · ' + (c.servicio || 'Cita') + ' · ahora: ' + etiquetaDia(c.fecha, datos.hoy).filter(Boolean).join(' ') + ', ' + hora12(c.hora);
+    $('rpDias').textContent = ''; $('rpHoras').innerHTML = '<div class="msg">Cargando días…</div>'; $('rpOk').disabled = true;
+    $('velo').hidden = false; document.body.style.overflow = 'hidden';
+    llamar({ accion: 'disponibilidad', cita: c.id }).then(function (j) {
+      if (!rp || rp.cita !== c) return;
+      if (!j || !j.ok) { $('rpHoras').innerHTML = ''; $('rpHoras').appendChild(el('div', 'msg', errorTxt(j))); return; }
+      var cont = $('rpDias'), NOMD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+      j.dias.forEach(function (x) {
+        var dt = parteFecha(x.fecha), b = el('button'); b.type = 'button'; b.disabled = !x.abierto; b.setAttribute('data-f', x.fecha);
+        b.appendChild(el('small', null, x.fecha === datos.hoy ? 'hoy' : NOMD[dt.getDay()])); b.appendChild(el('b', null, String(dt.getDate())));
+        b.setAttribute('aria-label', DIAS[dt.getDay()] + ' ' + dt.getDate() + ' de ' + MESES_L[dt.getMonth()]);
+        b.addEventListener('click', function () { elegirDia(x.fecha); });
+        cont.appendChild(b);
+      });
+      $('rpHoras').innerHTML = '<div class="msg">Elige un día</div>';
+    });
+  }
+  function elegirDia(f) {
+    rp.fecha = f; rp.hora = null; $('rpOk').disabled = true;
+    [].forEach.call($('rpDias').children, function (b) { b.classList.toggle('on', b.getAttribute('data-f') === f); });
+    $('rpHoras').innerHTML = '<div class="msg">Buscando horas libres…</div>';
+    var c = rp.cita;
+    llamar({ accion: 'disponibilidad', cita: c.id, fecha: f }).then(function (j) {
+      if (!rp || rp.fecha !== f) return;
+      var g = $('rpHoras'); g.textContent = '';
+      if (!j || !j.ok) { g.appendChild(el('div', 'msg', errorTxt(j))); return; }
+      if (!j.slots.length) { g.appendChild(el('div', 'msg', 'No hay horas libres este día.')); return; }
+      j.slots.forEach(function (s) {
+        var b = el('button', null, s.lbl); b.type = 'button';
+        if (f === c.fecha && s.key.padStart(5, '0') === c.hora) b.disabled = true;
+        b.addEventListener('click', function () { rp.hora = s.key; [].forEach.call(g.children, function (x) { x.classList.toggle('on', x === b); }); $('rpOk').disabled = false; });
+        g.appendChild(b);
+      });
+    });
+  }
+  function cerrarReprogramar() { $('velo').hidden = true; document.body.style.overflow = ''; rp = null; }
+  $('rpCan').addEventListener('click', cerrarReprogramar);
+  $('velo').addEventListener('click', function (e) { if (e.target === $('velo')) cerrarReprogramar(); });
+  $('rpOk').addEventListener('click', function () {
+    if (!rp || !rp.fecha || !rp.hora) return;
+    var ok = $('rpOk'), f = rp.fecha; ok.disabled = true;
+    llamar({ accion: 'reprogramar', cita: rp.cita.id, fecha: f, hora: rp.hora }).then(function (j) {
+      if (j && j.ok) { cerrarReprogramar(); aviso('Cita reprogramada. La clienta recibirá un correo.'); ref = f; cargar(); }
+      else { ok.disabled = false; aviso(errorTxt(j)); if (j && j.error === 'hora_no_disponible') elegirDia(f); }
+    });
+  });
+
   function cambiar(m) { modo = m; try { localStorage.setItem('annlyAgendaModo', m); } catch (e) {} if (datos) pintar(); }
   document.getElementById('vDia').addEventListener('click', function () { cambiar('dia'); });
   document.getElementById('vSem').addEventListener('click', function () { cambiar('semana'); });
@@ -267,7 +441,7 @@ button.act:disabled{opacity:.6}
     return fetch(URL_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(/^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ' · Solo lectura'; }
+        if (x.j && x.j.ok) { datos = x.j; btn.hidden = false; aplicarMarca(x.j.marca); pintar(); hacerInstalable(x.j); pie.hidden = false; pie.textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }); }
         else if (x.s === 404) error('Enlace no disponible', 'Este enlace ya no funciona. Pídele a quien administra el negocio uno nuevo.');
         else if (!datos) error('No pude cargar tu agenda', 'Revisa tu conexión y toca Actualizar.');
       })
