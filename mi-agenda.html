@@ -77,16 +77,23 @@ button.act:disabled{opacity:.6}
 .inst-ios{font-size:13px;color:var(--soft);margin-top:6px}
 .pie{text-align:center;font-size:12px;color:var(--soft);margin-top:22px}
 /* ---- Indicador de ingresos, completar y reprogramar (solo para la profesional) ---- */
-.ind{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:12px 15px;margin:8px 0 4px}
-.ind .t{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--soft)}
-.ind .t span{text-transform:none;letter-spacing:0;font-weight:600}
-.ind .n{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+/* Indicador en tonos dorados (dinero), cálido sobre la agenda blanca y negra */
+.ind{--oro1:#fff8ea;--oro2:#fbeccc;--oro:#a8740f;--orofuerte:#c8962e;--oroclaro:#e9c26a;--oroline:#f0dcae;
+  position:relative;overflow:hidden;background:linear-gradient(135deg,var(--oro2) 0%,var(--oro1) 55%,#fffdf8 100%);color:var(--ink);border:1px solid var(--oroline);border-radius:20px;padding:14px 15px 13px;margin:8px 0 4px;box-shadow:0 8px 20px -12px rgba(168,116,15,.55)}
+@media(prefers-color-scheme:dark){.ind{--oro1:#2b2213;--oro2:#3a2c12;--oro:#f0c766;--oroline:#5a4520;background:linear-gradient(135deg,var(--oro2),var(--oro1))}}
+.ind::after{content:'';position:absolute;right:-34px;top:-44px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgba(233,194,106,.45),rgba(233,194,106,0) 70%);pointer-events:none}
+.ind .t{position:relative;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--oro)}
+.ind .t span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--soft)}
+.ind .n{position:relative;display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:8px;margin-top:8px;align-items:center}
 .ind .n small{display:block;font-size:11.5px;color:var(--soft);font-weight:600}
 .ind .n b{font-size:19px;color:var(--ink)}
-.ind .n small.q{font-size:11px;margin-top:1px}
-.ind .barra-p{height:5px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
-.ind .barra-p i{display:block;height:100%;background:var(--green);border-radius:99px}
-.ind .p{font-size:12.5px;margin-top:5px;color:var(--soft)}
+.ind .n .tot{background:linear-gradient(135deg,var(--orofuerte),var(--oroclaro));color:#3a2706;border-radius:14px;padding:8px 11px;box-shadow:0 6px 14px -8px rgba(168,116,15,.9)}
+.ind .n .tot small,.ind .n .tot b{color:inherit}
+.ind .n .tot small{opacity:.8}
+.ind .n small.q{font-size:10.5px;margin-top:1px}
+.ind .barra-p{position:relative;height:6px;border-radius:99px;background:rgba(200,150,46,.18);margin-top:12px;overflow:hidden}
+.ind .barra-p i{display:block;height:100%;background:linear-gradient(90deg,var(--orofuerte),var(--oroclaro));border-radius:99px}
+.ind .p{position:relative;font-size:12.5px;margin-top:6px;color:var(--oro);font-weight:700}
 .acciones{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px}
 .bcita{border:1px solid var(--purple);background:var(--purple);color:var(--onp);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
 .bcita.sec{background:var(--card);color:var(--purple);border-color:var(--line)}
@@ -343,7 +350,7 @@ button.act:disabled{opacity:.6}
     var tt = el('div', 't', 'Tus ingresos'); if (d.comision) tt.appendChild(el('span', null, ' · ' + d.comision + '% de comisión')); box.appendChild(tt);
     var n = el('div', 'n');
     [['Hoy', t.h], ['Semana', t.s], ['Total', t.q, 'Quincena ' + parseInt(q1.slice(8), 10) + '–' + qFin + ' ' + MESES[fh.getMonth()]]].forEach(function (x) {
-      var c = el('div'); c.appendChild(el('small', null, x[0])); c.appendChild(el('b', null, money(x[1]))); if (x[2]) c.appendChild(el('small', 'q', x[2])); n.appendChild(c);
+      var c = el('div', x[2] ? 'tot' : ''); c.appendChild(el('small', null, x[0])); c.appendChild(el('b', null, money(x[1]))); if (x[2]) c.appendChild(el('small', 'q', x[2])); n.appendChild(c);
     });
     box.appendChild(n);
     if (deHoy.length) {
