@@ -121,7 +121,7 @@ button.act:disabled{opacity:.6}
 .sheet .acc button{flex:1;border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .sheet .acc button.pri{background:var(--purple);border-color:var(--purple);color:var(--onp)}
 .sheet .acc button:disabled{opacity:.45}
-.aviso{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
+.aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .aviso[hidden]{display:none}
 /* ===== Diseño: cabecera con logo, días con línea, tarjetas y tema rosa ===== */
 :root{--deco-blob:transparent;--deco-line:transparent;--deco-nail:transparent}
@@ -175,11 +175,11 @@ body.rosa .mes .n{background:#f8dfe5;color:#b4566f}
 body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc button.pri{background:#cf8193;border-color:#cf8193}
 @media(prefers-color-scheme:dark){.deco{display:none}}
 /* Cita directa */
-.fab{position:fixed;right:max(16px,calc(50vw - 264px));bottom:calc(18px + env(safe-area-inset-bottom));z-index:15;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:13px 18px;background:var(--purple);color:var(--onp);font:700 15px inherit;font-family:inherit;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,.55)}
+.fab{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:10px 16px;background:var(--purple);color:var(--onp);font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
 .fab[hidden]{display:none}
 .fab svg{width:18px;height:18px}
 body.rosa .fab{background:#cf8193;box-shadow:0 10px 24px -10px rgba(180,86,111,.9)}
-.wrap{padding-bottom:70px}
+@media(max-width:480px){.fab{width:44px;height:44px;padding:0;justify-content:center}.fab span{display:none}.fab svg{width:20px;height:20px}}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 13px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
 .chips button.on{background:var(--purple);border-color:var(--purple);color:var(--onp)}
@@ -215,7 +215,7 @@ body.rosa .dres{color:#b4566f}
     <div class="cab"><img class="logo" id="logo" alt="" hidden><h1 id="titulo">Mi agenda</h1><div class="neg" id="neg"></div></div>
     <button class="act" id="refrescar" type="button" aria-label="Actualizar" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Actualizar</button>
   </header>
-  <div class="barra"><div class="seg" role="tablist"><button type="button" id="vDia" class="on">Día</button><button type="button" id="vSem">Semana</button><button type="button" id="vMes">Calendario</button></div></div>
+  <div class="barra"><div class="seg" role="tablist"><button type="button" id="vDia" class="on">Día</button><button type="button" id="vSem">Semana</button><button type="button" id="vMes">Calendario</button></div><button type="button" class="fab" aria-label="Cita directa" id="fabDirecta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span>Cita directa</span></button></div>
   <div class="ind" id="ind" hidden></div>
   <div id="nav"></div>
   <main id="lista"><div class="vacio">Cargando tu agenda…</div></main>
@@ -232,7 +232,6 @@ body.rosa .dres{color:#b4566f}
       <div class="acc"><button type="button" id="rpCan">Cerrar</button><button type="button" class="pri" id="rpOk" disabled>Confirmar</button></div>
     </div>
   </div>
-  <button type="button" class="fab" id="fabDirecta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Cita directa</button>
   <div class="velo" id="veloD" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dTit">
       <h2 id="dTit">Cita directa</h2>
