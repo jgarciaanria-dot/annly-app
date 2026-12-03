@@ -123,13 +123,84 @@ button.act:disabled{opacity:.6}
 .sheet .acc button:disabled{opacity:.45}
 .aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .aviso[hidden]{display:none}
+/* ===== Diseño: cabecera con logo, días con línea, tarjetas y tema rosa ===== */
+:root{--deco-blob:transparent;--deco-line:transparent;--deco-nail:transparent}
+.wrap{position:relative}
+.deco{position:absolute;top:calc(-6px + env(safe-area-inset-top));right:-16px;width:190px;height:190px;pointer-events:none;z-index:0}
+header,.barra,#ind,#nav,#lista,.pie,.inst{position:relative;z-index:1}
+.cab{display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:center}
+.cab .logo{grid-row:1 / span 2;margin:0;max-height:58px;max-width:58px;width:58px;height:58px;object-fit:cover;border-radius:14px;box-shadow:0 4px 12px -6px rgba(0,0,0,.35)}
+.cab h1,.cab .neg{grid-column:2}
+.ic{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+button.act{display:inline-flex;align-items:center;box-shadow:0 2px 8px -4px rgba(0,0,0,.15)}
+.dia{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dia::after{content:'';flex:1;height:1px;background:var(--line);margin-left:6px}
+.cita .info{border-left:1px solid var(--line);padding-left:12px}
+.cita{box-shadow:0 6px 16px -12px rgba(0,0,0,.25)}
+.nav button{box-shadow:0 2px 8px -4px rgba(0,0,0,.15)}
+/* Indicador de ingresos */
+.ind .ih{display:flex;align-items:center;gap:10px;position:relative}
+.ind .ico{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--ind-ico-bg,rgba(0,0,0,.06));color:var(--ind-acc,var(--purple))}
+.ind .ico svg{width:20px;height:20px}
+.ind .n>div:nth-child(2){border-left:1px solid var(--line);padding-left:12px}
+.ind .n .tot{position:relative}
+.ind .n .tot .cor{position:absolute;top:8px;right:9px;width:17px;height:17px;color:inherit;opacity:.8}
+
+/* Tema rosa: para negocios con marca neutra (negro, gris, beige) */
+body.rosa{--deco-blob:#f8e1e6;--deco-line:#dfaab4;--deco-nail:#eba6b4;
+  --ind-acc:#b4566f;--ind-ico-bg:#f8dfe5;
+  background:linear-gradient(180deg,#fdf6f7 0%,#fbeef0 100%) fixed}
+body.rosa .seg{box-shadow:0 2px 10px -6px rgba(180,86,111,.45)}
+body.rosa .seg button.on{background:#d68a9b;color:#fff}
+body.rosa .ind{background:#fff;border:1px solid #f3dde2;box-shadow:0 10px 24px -16px rgba(180,86,111,.6)}
+body.rosa .ind::after{display:none}
+body.rosa .ind .t{color:var(--ink);text-transform:none;letter-spacing:0;font-size:15px;font-weight:700}
+body.rosa .ind .t span{font-size:12.5px}
+body.rosa .ind .n .tot{background:#f8d9df;color:#3a2228;box-shadow:none}
+body.rosa .ind .n .tot .cor{color:#b4566f}
+body.rosa .ind .barra-p{background:#f6e3e7}
+body.rosa .ind .barra-p i{background:linear-gradient(90deg,#d68a9b,#eab3bf)}
+body.rosa .ind .p{color:#b4566f}
+body.rosa .cita.ok{border-left-color:#d68a9b}
+body.rosa .cli a.wa{background:#cf8193;box-shadow:0 4px 10px -6px rgba(180,86,111,.8)}
+body.rosa .tag.ok{background:#fff;color:#b4566f;border:1px solid #f0c9d1;padding:5px 12px;font-size:12.5px}
+body.rosa .hoy-btn{background:#f8dfe5;color:#b4566f;padding:5px 14px;border-radius:999px;margin-top:6px}
+body.rosa .bcita{background:#cf8193;border-color:#cf8193}
+body.rosa .bcita.sec{background:#fff;color:var(--ink);border-color:#ead3d8}
+body.rosa .dia{color:var(--soft)}
+body.rosa .dia b{color:var(--ink)}
+body.rosa .mes button.d.sel{background:#d68a9b;border-color:#d68a9b}
+body.rosa .mes button.d.hoy{border-color:#d68a9b;box-shadow:inset 0 0 0 1px #d68a9b}
+body.rosa .mes .n{background:#f8dfe5;color:#b4566f}
+body.rosa .dias button.on,body.rosa .horas button.on,body.rosa .sheet .acc button.pri{background:#cf8193;border-color:#cf8193}
+@media(prefers-color-scheme:dark){.deco{display:none}}
+.deco{width:170px;height:170px;right:-22px;opacity:.75}
+@media(max-width:480px){
+  button.act#refrescar{width:42px;height:42px;padding:0;justify-content:center;border-radius:50%;font-size:0}
+  button.act#refrescar .ic{width:19px;height:19px;margin:0}
+  .cab h1{font-size:23px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <svg class="deco" viewBox="0 0 220 220" aria-hidden="true" focusable="false">
+    <circle cx="160" cy="62" r="112" fill="var(--deco-blob)"/>
+    <g fill="none" stroke="var(--deco-line)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M40 222 C62 190 82 168 104 150 C116 140 126 132 134 122"/>
+      <path d="M92 222 C108 200 124 184 142 170 C154 160 164 150 170 138"/>
+      <path d="M134 122 C146 104 160 86 178 70"/>
+      <path d="M140 132 C156 116 174 100 196 88"/>
+      <path d="M152 146 C168 136 184 126 204 118"/>
+      <path d="M170 138 C182 136 194 138 206 142"/>
+      <path d="M134 122 C126 108 124 94 128 80"/>
+    </g>
+    <g fill="var(--deco-nail)"><ellipse cx="181" cy="67" rx="6" ry="3.6" transform="rotate(-38 181 67)"/><ellipse cx="199" cy="86" rx="6" ry="3.6" transform="rotate(-25 199 86)"/><ellipse cx="207" cy="117" rx="6" ry="3.6" transform="rotate(-16 207 117)"/><ellipse cx="209" cy="143" rx="5.5" ry="3.4" transform="rotate(10 209 143)"/><ellipse cx="129" cy="76" rx="5" ry="3.2" transform="rotate(-80 129 76)"/></g>
+    <g fill="var(--deco-line)"><path d="M100 46 l2 7 7 2 -7 2 -2 7 -2 -7 -7 -2 7 -2z"/><path d="M196 172 l1.5 5 5 1.5 -5 1.5 -1.5 5 -1.5 -5 -5 -1.5 5 -1.5z"/></g>
+  </svg>
   <header>
-    <div><img class="logo" id="logo" alt="" hidden><h1 id="titulo">Mi agenda</h1><div class="neg" id="neg"></div></div>
-    <button class="act" id="refrescar" type="button" hidden>Actualizar</button>
+    <div class="cab"><img class="logo" id="logo" alt="" hidden><h1 id="titulo">Mi agenda</h1><div class="neg" id="neg"></div></div>
+    <button class="act" id="refrescar" type="button" aria-label="Actualizar" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Actualizar</button>
   </header>
   <div class="barra"><div class="seg" role="tablist"><button type="button" id="vDia" class="on">Día</button><button type="button" id="vSem">Semana</button><button type="button" id="vMes">Calendario</button></div></div>
   <div class="ind" id="ind" hidden></div>
@@ -186,11 +257,19 @@ button.act:disabled{opacity:.6}
   function css(c) { return 'rgb(' + c.join(',') + ')'; }
   function aplicarMarca(m) {
     if (!m) return;
-    var r0 = document.documentElement.style; ['--purple', '--onp', '--bg', '--line', '--ink', '--soft'].forEach(function (k) { r0.removeProperty(k); }); document.body.classList.remove('elegante');
+    var r0 = document.documentElement.style; ['--purple', '--onp', '--bg', '--line', '--ink', '--soft'].forEach(function (k) { r0.removeProperty(k); }); document.body.classList.remove('elegante'); document.body.classList.remove('rosa');
     var r = document.documentElement.style, c1 = hexRgb(m.color), c2 = hexRgb(m.color2), base = c1 || c2;
     if (base) {
       var oscuro = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches, acc = c2 || c1, i = 0;
-      if (!oscuro) {
+      // Marca neutra (negro, gris, beige): la agenda usa un tema rosa suave en vez de grises
+      var sat = function (c) { var mx = Math.max.apply(null, c), mn = Math.min.apply(null, c); return mx ? (mx - mn) / mx : 0; };
+      var neutra = [c1, c2].filter(Boolean).every(function (c) { return sat(c) < .18; });
+      if (!oscuro && neutra) {
+        document.body.classList.add('rosa');
+        r.setProperty('--purple', '#b4566f'); r.setProperty('--onp', '#fff');
+        r.setProperty('--bg', '#fcf3f4'); r.setProperty('--line', '#f2dde1');
+        r.setProperty('--ink', '#2e2426'); r.setProperty('--soft', '#8d7479');
+      } else if (!oscuro) {
         while (lum(acc) > .2 && i++ < 16) acc = mezcla(acc, [0, 0, 0], .12);                 // acento oscuro: se lee con texto blanco
         r.setProperty('--purple', css(acc)); r.setProperty('--onp', '#fff');
         r.setProperty('--bg', css(mezcla(base, [255, 255, 255], .94))); r.setProperty('--line', css(mezcla(base, [255, 255, 255], .78)));
@@ -347,10 +426,13 @@ button.act:disabled{opacity:.6}
     });
     var deHoy = d.citas.filter(function (c) { return c.fecha === d.hoy; }), hechas = deHoy.filter(function (c) { return REG[c.id]; }).length;
     box.textContent = '';
-    var tt = el('div', 't', 'Tus ingresos'); if (d.comision) tt.appendChild(el('span', null, ' · ' + d.comision + '% de comisión')); box.appendChild(tt);
+    var ih = el('div', 'ih'), ico = el('span', 'ico');
+    ico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V13M10 20V9M15 20v-5M20 20V6M14 7l6-3M20 4v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var tt = el('div', 't', 'Tus ingresos'); if (d.comision) tt.appendChild(el('span', null, ' · ' + d.comision + '% de comisión'));
+    ih.appendChild(ico); ih.appendChild(tt); box.appendChild(ih);
     var n = el('div', 'n');
     [['Hoy', t.h], ['Semana', t.s], ['Total', t.q, 'Quincena ' + parseInt(q1.slice(8), 10) + '–' + qFin + ' ' + MESES[fh.getMonth()]]].forEach(function (x) {
-      var c = el('div', x[2] ? 'tot' : ''); c.appendChild(el('small', null, x[0])); c.appendChild(el('b', null, money(x[1]))); if (x[2]) c.appendChild(el('small', 'q', x[2])); n.appendChild(c);
+      var c = el('div', x[2] ? 'tot' : ''); c.appendChild(el('small', null, x[0])); c.appendChild(el('b', null, money(x[1]))); if (x[2]) { c.appendChild(el('small', 'q', x[2])); var co = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); co.setAttribute('viewBox', '0 0 24 24'); co.setAttribute('class', 'cor'); co.innerHTML = '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'; c.appendChild(co); } n.appendChild(c);
     });
     box.appendChild(n);
     if (deHoy.length) {
@@ -379,7 +461,7 @@ button.act:disabled{opacity:.6}
       f.appendChild(b);
     }
     if (c.fecha >= hoy && !c.doble && c.estado === 'confirmada') {
-      b = el('button', 'bcita sec', 'Reprogramar'); b.type = 'button';
+      b = el('button', 'bcita sec'); b.type = 'button'; b.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Reprogramar';
       b.addEventListener('click', function () { abrirReprogramar(c); });
       f.appendChild(b);
     }
