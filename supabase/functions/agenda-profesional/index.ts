@@ -17,7 +17,8 @@
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
 //   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
-//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada, ahora?, fecha?, hora?, nombre, telefono? }
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, nombre, telefono? }
+//                                             pasada = ya la atendió (hoy o hasta 7 días atrás): queda completada.
 //                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
 // "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
 //
@@ -269,10 +270,17 @@ Deno.serve(async (req) => {
 
       const nombre = String(cuerpo?.nombre || "").trim().slice(0, 80);
       const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
-      const origen = cuerpo?.origen === "llamada" ? "llamada" : "sin_cita";
+      const origen = cuerpo?.origen === "llamada" ? "llamada" : (cuerpo?.origen === "pasada" ? "pasada" : "sin_cita");
       if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
       let fecha: string, hora: string;
-      if (origen === "sin_cita" && cuerpo?.ahora) {
+      if (origen === "pasada") {
+        // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
+        fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
+        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_ATRAS) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+        const hm = aMin(hora);
+        if (hm < 5 * 60 || hm > 23 * 60 + 30 || (fecha === hoy && hm > minutosAhoraPanama())) return resp({ ok: false, error: "hora_invalida" }, 400);
+        hora = aKey(hm);
+      } else if (origen === "sin_cita" && cuerpo?.ahora) {
         // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
         const m = Math.floor(minutosAhoraPanama() / 5) * 5;
         fecha = hoy; hora = aKey(m);
@@ -283,7 +291,7 @@ Deno.serve(async (req) => {
         if (!libres.some((x) => x.key === aKey(aMin(hora)))) return resp({ ok: false, error: "hora_no_disponible" }, 409);
         hora = aKey(aMin(hora));
       }
-      const etiqueta = origen === "llamada" ? "Por llamada" : "Llegó sin cita";
+      const etiqueta = origen === "llamada" ? "Por llamada" : (origen === "pasada" ? "registrada después" : "Llegó sin cita");
       const nota = "[Cita directa · " + etiqueta + " · registrada por " + emp.nombre + "]" + (armado.texto ? " " + armado.texto : "");
       const id = crypto.randomUUID();
       const { error } = await sb.from("appointments").insert({
@@ -297,6 +305,15 @@ Deno.serve(async (req) => {
       if (error) {
         console.error("agenda-profesional crear_directa", error);
         return resp({ ok: false, error: /HORARIO_OCUPADO/.test(error.message || "") ? "hora_no_disponible" : "no_disponible" }, /HORARIO_OCUPADO/.test(error.message || "") ? 409 : 500);
+      }
+      // Si ya la atendió, queda completada de una vez en su registro (suma a su indicador)
+      if (origen === "pasada") {
+        const pct = pctDe(svc.id);
+        await sb.from("agenda_prof_registros").upsert({
+          business_id: B, employee_id: E, appointment_id: id, fecha, resultado: "atendida",
+          monto_servicio: armado.precio, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(armado.precio * pct / 100), nota: null,
+          actualizado_en: new Date().toISOString(),
+        }, { onConflict: "appointment_id" });
       }
       return resp({ ok: true, cita: { id, fecha, hora } });
     }

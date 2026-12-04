@@ -185,6 +185,7 @@ body.rosa .fab{background:#cf8193;box-shadow:0 10px 24px -10px rgba(180,86,111,.
 .chips button.on{background:var(--purple);border-color:var(--purple);color:var(--onp)}
 body.rosa .chips button.on{background:#cf8193;border-color:#cf8193}
 .campo{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:11px 12px;font-size:16px;font-family:inherit}
+.ayuda-p{font-size:12.5px;color:var(--soft);margin-top:6px}
 .dres{margin-top:10px;font-size:14px;font-weight:700;color:var(--purple)}
 body.rosa .dres{color:#b4566f}
 .deco{width:170px;height:170px;right:-22px;opacity:.75}
@@ -237,7 +238,7 @@ body.rosa .dres{color:#b4566f}
       <h2 id="dTit">Cita directa</h2>
       <div class="sub">Para clientas que llegan sin cita o que llaman.</div>
       <div class="l">¿Cómo llegó?</div>
-      <div class="chips" id="dOrigen"><button type="button" data-v="sin_cita" class="on">Llegó sin cita</button><button type="button" data-v="llamada">Por llamada</button></div>
+      <div class="chips" id="dOrigen"><button type="button" data-v="sin_cita" class="on">Llegó sin cita</button><button type="button" data-v="llamada">Por llamada</button><button type="button" data-v="pasada">Ya la atendí</button></div>
       <div class="l">Servicio</div>
       <select id="dSvc" class="campo"></select>
       <div id="dAdic"></div>
@@ -245,6 +246,13 @@ body.rosa .dres{color:#b4566f}
       <div id="dCuando">
         <div class="l">¿Cuándo?</div>
         <div class="chips" id="dModo"><button type="button" data-v="ahora" class="on">Ahora</button><button type="button" data-v="elegir">Elegir día y hora</button></div>
+      </div>
+      <div id="dPasado" hidden>
+        <div class="l">¿Qué día la atendiste?</div>
+        <div class="dias" id="dDiasP"></div>
+        <div class="l">¿A qué hora?</div>
+        <input id="dHoraP" class="campo" type="time" value="10:00" step="300">
+        <div class="ayuda-p">Queda completada y suma a tu quincena.</div>
       </div>
       <div id="dAgenda" hidden>
         <div class="l">Día</div>
@@ -598,6 +606,8 @@ body.rosa .dres{color:#b4566f}
   function modoAgendaDir() {
     var usarAgenda = dir.origen === 'llamada' || dir.modo === 'elegir';
     $('dCuando').hidden = dir.origen !== 'sin_cita';
+    $('dPasado').hidden = dir.origen !== 'pasada';
+    if (dir.origen === 'pasada') { usarAgenda = false; pintarDiasPasados(); }
     $('dAgenda').hidden = !usarAgenda;
     if (usarAgenda && !$('dDias').children.length) cargarDiasDir();
   }
@@ -632,6 +642,18 @@ body.rosa .dres{color:#b4566f}
       });
     });
   }
+  function pintarDiasPasados() {
+    var cont = $('dDiasP'); if (cont.children.length) return;
+    var NOMD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    for (var i = 0; i <= 7; i++) {
+      (function (f) {
+        var dt = parteFecha(f), b = el('button'); b.type = 'button'; b.setAttribute('data-f', f);
+        b.appendChild(el('small', null, i === 0 ? 'hoy' : (i === 1 ? 'ayer' : NOMD[dt.getDay()]))); b.appendChild(el('b', null, String(dt.getDate())));
+        b.addEventListener('click', function () { dir.fechaP = f; [].forEach.call(cont.children, function (x) { x.classList.toggle('on', x === b); }); });
+        cont.appendChild(b);
+      })(suma(datos.hoy, -i));
+    }
+  }
   function abrirDirecta() {
     if (!datos || !(datos.servicios || []).length) { aviso('No tienes servicios asignados. Pídele al estudio que te los asigne.'); return; }
     dir = { origen: 'sin_cita', modo: 'ahora', adic: [], fecha: null, hora: null };
@@ -640,7 +662,7 @@ body.rosa .dres{color:#b4566f}
       var g = grupos[x.categoria || 'Servicios']; if (!g) { g = grupos[x.categoria || 'Servicios'] = document.createElement('optgroup'); g.label = x.categoria || 'Servicios'; sel.appendChild(g); }
       var o = document.createElement('option'); o.value = x.id; o.textContent = x.nombre + (x.precio != null ? ' · ' + money(x.precio) : ''); g.appendChild(o);
     });
-    $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = '';
+    $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = ''; $('dDiasP').textContent = ''; $('dHoraP').value = '10:00';
     chipsOn('dOrigen', 'sin_cita'); chipsOn('dModo', 'ahora');
     $('dModo').children[0].textContent = 'Ahora (' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ')';
     pintarAdicDir(); resumenDir(false); modoAgendaDir();
@@ -656,14 +678,18 @@ body.rosa .dres{color:#b4566f}
   $('dOk').addEventListener('click', function () {
     if (!dir) return;
     var nom = $('dNom').value.trim(); if (!nom) { aviso('Escribe el nombre de la clienta'); $('dNom').focus(); return; }
-    var ahora = dir.origen === 'sin_cita' && dir.modo === 'ahora';
-    if (!ahora && (!dir.fecha || !dir.hora)) { aviso('Elige el día y la hora'); return; }
+    var ahora = dir.origen === 'sin_cita' && dir.modo === 'ahora', pasada = dir.origen === 'pasada';
+    if (pasada) {
+      if (!dir.fechaP) { aviso('Elige el día en que la atendiste'); return; }
+      if (!/^\d{1,2}:\d{2}/.test($('dHoraP').value)) { aviso('Escribe la hora'); return; }
+      dir.fecha = dir.fechaP; dir.hora = $('dHoraP').value.slice(0, 5);
+    } else if (!ahora && (!dir.fecha || !dir.hora)) { aviso('Elige el día y la hora'); return; }
     var ok = $('dOk'); ok.disabled = true;
     llamar({ accion: 'crear_directa', servicio: $('dSvc').value, adicionales: dir.adic, origen: dir.origen, ahora: ahora, fecha: dir.fecha, hora: dir.hora, nombre: nom, telefono: $('dTel').value })
       .then(function (j) {
         ok.disabled = false;
-        if (j && j.ok) { cerrarDirecta(); aviso('Cita registrada'); ref = j.cita.fecha; if (modo !== 'dia') modo = 'dia'; cargar(); }
-        else aviso(j && j.error === 'falta_nombre' ? 'Escribe el nombre de la clienta' : (j && j.error === 'servicio_invalido' ? 'Ese servicio ya no está disponible.' : errorTxt(j)));
+        if (j && j.ok) { cerrarDirecta(); aviso(pasada ? 'Cita registrada y completada' : 'Cita registrada'); ref = j.cita.fecha; if (modo !== 'dia') modo = 'dia'; cargar(); }
+        else aviso(j && j.error === 'hora_invalida' ? 'Revisa la hora: no puede ser más tarde que ahora.' : j && j.error === 'falta_nombre' ? 'Escribe el nombre de la clienta' : (j && j.error === 'servicio_invalido' ? 'Ese servicio ya no está disponible.' : errorTxt(j)));
       });
   });
 
