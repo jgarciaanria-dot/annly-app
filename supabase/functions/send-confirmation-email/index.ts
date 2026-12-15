@@ -297,7 +297,10 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
     const abono = Number(cita.abono_monto) || 0;
     const certMontoCliente = Number(cita.certificado_monto) || 0;
     let notaAbono = null;
-    if (cita.precio_es_consultar) {
+    if (cita.es_cortesia) {
+      // Cortesía: la clienta no paga nada; no se muestran precios
+      filas.push({ emoji: "🎁", etiqueta: "CORTESÍA", valor: "Este servicio es una cortesía: no tienes nada que pagar" });
+    } else if (cita.precio_es_consultar) {
       filas.push({ emoji: "$", etiqueta: "PRECIO", valor: "Por confirmar" });
       { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
       if (certMontoCliente > 0 && tipo !== "cancelada") {
@@ -418,7 +421,10 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
     { emoji: "🕘", etiqueta: "HORA", valor: horaLegible, tachado }
   ];
   let notaAbonoDueno = null;
-  if (cita.precio_es_consultar) {
+  if (cita.es_cortesia) {
+    // Cortesía: no se cobra; la profesional recibe su comisión sobre el precio del servicio
+    filas.push({ emoji: "🎁", etiqueta: "CORTESÍA", valor: `No se cobra al cliente · comisión sobre $${(Number(cita.precio_total) || 0).toFixed(2)}`, negrita: false });
+  } else if (cita.precio_es_consultar) {
     filas.push({ emoji: "$", etiqueta: "PRECIO", valor: "Por confirmar" });
     { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
     if (certMontoDueno > 0 && tipo !== "cancelada") {
