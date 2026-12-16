@@ -4851,13 +4851,24 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
         </label>
         <div id="ac-cortesia-pct-wrap" style="display:none;margin-top:8px;">
           <label class="flbl" style="margin-bottom:6px;">¿Cuánto es de cortesía?</label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn-ico ac-cort-chip" data-pct="100" onclick="acElegirCortesiaPct(100)" style="height:32px;padding:0 12px;font-size:12px;">100% · gratis</button>
-            <button type="button" class="btn-ico ac-cort-chip" data-pct="50" onclick="acElegirCortesiaPct(50)" style="height:32px;padding:0 12px;font-size:12px;">50%</button>
-            <button type="button" class="btn-ico ac-cort-chip" data-pct="25" onclick="acElegirCortesiaPct(25)" style="height:32px;padding:0 12px;font-size:12px;">25%</button>
-            <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-soft);">Otro
-              <input class="fi" id="ac-cortesia-pct" type="number" min="1" max="100" step="1" value="100" oninput="acElegirCortesiaPct(this.value, true)" style="width:70px;height:32px;padding:0 8px;"/> %</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="ac-cort-chip" data-pct="100" onclick="acElegirCortesiaPct(100)">Gratis · 100%</button>
+            <button type="button" class="ac-cort-chip" data-pct="50" onclick="acElegirCortesiaPct(50)">50%</button>
+            <button type="button" class="ac-cort-chip" data-pct="25" onclick="acElegirCortesiaPct(25)">25%</button>
+            <label class="ac-cort-otro">Otro
+              <input id="ac-cortesia-pct" type="number" min="1" max="100" step="1" value="100" inputmode="numeric" oninput="acElegirCortesiaPct(this.value, true)"/>
+              <span>%</span></label>
           </div>
+          <style>
+            .ac-cort-chip{display:inline-flex;align-items:center;justify-content:center;width:auto;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s}
+            .ac-cort-chip:hover{border-color:#F3D9B1}
+            .ac-cort-chip.on{background:#FFF2E0;border-color:#E9B872;color:#B5650D}
+            .ac-cort-otro{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12.5px;font-weight:600;color:var(--ink-soft);margin:0}
+            .ac-cort-otro input{width:44px;height:26px;border:0;outline:0;background:transparent;font:inherit;font-size:13px;font-weight:700;color:var(--ink);text-align:right;padding:0;-moz-appearance:textfield}
+            .ac-cort-otro input::-webkit-outer-spin-button,.ac-cort-otro input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+            .ac-cort-otro span{padding-right:6px}
+            .ac-cort-otro.on{background:#FFF2E0;border-color:#E9B872;color:#B5650D}
+          </style>
         </div>
         <p id="ac-cortesia-info" class="annly-helper-msg" style="display:none;margin-top:6px;"></p>
       </div>
@@ -14264,12 +14275,14 @@ function acToggleCortesia(){
   const cort = acEsCortesia();
   elFin('ac-cortesia-pct-wrap').style.display = cort ? 'block' : 'none';
   const pctAct = acCortesiaPct();
+  let algunChip = false;
   document.querySelectorAll('#ov-agregar-cita .ac-cort-chip').forEach(b => {
     const on = cort && Number(b.dataset.pct) === pctAct;
-    b.style.background = on ? '#FFF2E0' : '';
-    b.style.borderColor = on ? '#F3D9B1' : '';
-    b.style.color = on ? '#B5650D' : '';
+    if (on) algunChip = true;
+    b.classList.toggle('on', on);
   });
+  const otro = document.querySelector('#ov-agregar-cita .ac-cort-otro');
+  if (otro) otro.classList.toggle('on', cort && !algunChip && pctAct > 0);
   acAplicarPrecioCortesia();
   elFin('ac-cert-wrap').style.display = (!cort && moduloDisponible('CERTIFICADOS')) ? 'block' : 'none';
   const lbl = document.querySelector('#ac-cobro-wrap .annly-check-label span');
