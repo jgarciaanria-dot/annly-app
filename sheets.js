@@ -4409,7 +4409,7 @@ const Sheets = {
     ]);
     return {
       // Cortesía: se muestra con su precio de lista (base de la comisión) y marcada en el servicio
-      citas: (citas.data || []).map(c => ({ fecha: c.fecha, servicio: c.es_cortesia ? (c.servicio_nombre + ' (Cortesía' + ((Number(c.cortesia_pct) || 100) < 100 ? ' ' + Number(c.cortesia_pct) + '%' : '') + ')') : c.servicio_nombre, cliente: c.cliente_nombre, precio: Number((c.es_cortesia ? c.precio_total : c.precio_cobrado) || 0), cortesia: !!c.es_cortesia, comisionPct: Number(c.comision_pct || 0), comisionMonto: Number(c.comision_monto || 0) })),
+      citas: (citas.data || []).map(c => ({ fecha: c.fecha, servicio: c.es_cortesia ? (c.servicio_nombre + ' (Cortesía' + ((Number(c.cortesia_pct) || 100) < 100 ? ' ' + Number(c.cortesia_pct) + '%' : '') + ')') : c.servicio_nombre, cliente: c.cliente_nombre, precio: Number((c.es_cortesia ? c.precio_total : c.precio_cobrado) || 0), cortesia: !!c.es_cortesia, cortesiaPct: c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null, cobrado: Number(c.precio_cobrado || 0), comisionPct: Number(c.comision_pct || 0), comisionMonto: Number(c.comision_monto || 0) })),
       ventas: (ventas.data || []).map(v => ({ fecha: v.fecha, servicio: v.servicio_nombre, cliente: v.cliente_nombre, precio: Number(v.monto || 0), comisionPct: Number(v.comision_pct || 0), comisionMonto: Number(v.comision_monto || 0) })),
       propinas: (propinas.data || []).map(p => ({ id: p.id, fecha: p.fecha, cliente: p.cliente_nombre, servicio: p.servicio_nombre, monto: Number(p.monto), estado: p.estado })),
       adelantos: (adelantos.data || []).map(a => ({ fecha: a.fecha, monto: Number(a.monto), nota: a.nota || '' }))
@@ -4692,12 +4692,17 @@ const Sheets = {
       this._enSede(sbClient.from('finance_payments').select('monto').eq('business_id', BUSINESS_ID).eq('estado', 'confirmado').gte('fecha', desdeISO).lte('fecha', hastaISO), locationId),
       this._enSede(sbClient.from('cierres_profesional').select('employee_id, comision_total, propinas_total, neto_pagado').eq('business_id', BUSINESS_ID).eq('periodo_desde', desdeISO).eq('periodo_hasta', hastaISO), locationId),
       // Cortesías del periodo (totales o parciales): la comisión se paga sobre el precio real
-      this._enSede(sbClient.from('appointments').select('precio_total, precio_cobrado').eq('business_id', BUSINESS_ID).eq('es_cortesia', true).not('completada_en', 'is', null).gte('fecha', desdeISO).lte('fecha', hastaISO), locationId)
+      this._enSede(sbClient.from('appointments').select('fecha, cliente_nombre, servicio_nombre, cortesia_pct, precio_total, precio_cobrado, comision_monto, employees(nombre)').eq('business_id', BUSINESS_ID).eq('es_cortesia', true).not('completada_en', 'is', null).gte('fecha', desdeISO).lte('fecha', hastaISO), locationId)
     ]);
     const cortesiasResumen = {
       cantidad: (cortesias.data || []).length,
       // Lo que el negocio dejó de cobrar: precio real − lo cobrado
-      descuento: Math.round((cortesias.data || []).reduce((s, c) => s + Math.max(0, Number(c.precio_total || 0) - Number(c.precio_cobrado || 0)), 0) * 100) / 100
+      descuento: Math.round((cortesias.data || []).reduce((s, c) => s + Math.max(0, Number(c.precio_total || 0) - Number(c.precio_cobrado || 0)), 0) * 100) / 100,
+      // Detalle por cita para el correo del cierre general
+      detalle: (cortesias.data || []).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).map(c => ({
+        fecha: c.fecha, cliente: c.cliente_nombre || '', servicio: c.servicio_nombre || '', profesional: (c.employees && c.employees.nombre) || '',
+        pct: Number(c.cortesia_pct) || 100, precio: Number(c.precio_total || 0), cobrado: Number(c.precio_cobrado || 0), comision: Number(c.comision_monto || 0)
+      }))
     };
     const ingresosTotal = Math.round((pagos.data || []).reduce((s, p) => s + Number(p.monto), 0) * 100) / 100;
     const comisionesTotal = Math.round((cierresProf.data || []).reduce((s, c) => s + Number(c.comision_total), 0) * 100) / 100;
