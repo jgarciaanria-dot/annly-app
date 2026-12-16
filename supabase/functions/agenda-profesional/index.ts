@@ -323,7 +323,7 @@ Deno.serve(async (req) => {
     // ---------- Cargar la agenda ----------
     const [{ data: citas, error }, { data: regs }, { data: locs }] = await Promise.all([
       sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar")
+        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
         .eq("business_id", B).eq("employee_id", E)
         .gte("fecha", fechaPanama(-DIAS_ATRAS)).lte("fecha", fechaPanama(DIAS_ADELANTE))
         .order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(400),
@@ -350,6 +350,10 @@ Deno.serve(async (req) => {
         cliente: c.cliente_nombre || "", telefono: c.cliente_telefono || "", servicio: c.servicio_nombre || "",
         estado: c.estado || "", sede: variasSedes ? (sedes[String(c.location_id)] || "") : "",
         precio: c.precio_es_consultar ? null : (Number(c.precio_total) || 0), pct: pctDe(c.service_id), doble: !!c.grupo_cita_id,
+        // Cortesía: la comisión igual sale del precio real (precio_total)
+        cortesia: c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null,
+        asistencia: !!c.asistencia_confirmada_en,
+        sinConfirmar: !c.asistencia_confirmada_en && !!c.recordatorio_enviado_en && (Date.now() - new Date(c.recordatorio_enviado_en).getTime()) >= 12 * 3600000,
       })),
       completadas: (regs || []).map(mapReg),
       servicios: (await serviciosDe()).map((x: any) => ({

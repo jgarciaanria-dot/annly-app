@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Confirmar cita</title>
+<style>
+:root{--acento:#a47c48;--ink:#241f21;--soft:#6b645f;--line:#e6dfd7}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#f1ece6;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:420px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.barra{height:4px;background:var(--acento)}
+.in{padding:26px 22px 22px;text-align:center}
+.logo{max-height:56px;max-width:160px;margin:0 auto 10px;display:block}
+.neg{font-family:Georgia,'Times New Roman',serif;font-size:15px;letter-spacing:2px;font-weight:600;text-transform:uppercase}
+.marca{width:52px;height:52px;border-radius:26px;margin:18px auto 6px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+h1{font-family:Georgia,'Times New Roman',serif;font-size:22px;margin:6px 0 4px}
+.sub{color:var(--soft);font-size:14px;margin:0 0 16px}
+.datos{text-align:left;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 16px}
+.fila{padding:9px 0}
+.fila+.fila{border-top:1px solid #eee8e1}
+.et{font-size:10px;letter-spacing:1.2px;color:#8c8580;text-transform:uppercase}
+.val{font-size:14.5px;font-weight:600}
+a.btn{display:block;text-decoration:none;padding:12px;border-radius:9px;font-weight:600;font-size:14px;border:1px solid var(--acento);color:var(--acento)}
+.pie{font-size:11px;color:#a39c96;margin-top:14px}
+.spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--acento);border-radius:50%;margin:26px auto;animation:g 0.9s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="card"><div class="barra"></div><div class="in" id="cont"><div class="spin"></div><p class="sub">Confirmando tu cita…</p></div></div>
+<script>
+(function(){
+  var URL_FN = 'https://hokrimtsyseuqfjjvmxu.supabase.co/functions/v1/recordatorios-citas';
+  var cont = document.getElementById('cont');
+  var token = new URLSearchParams(location.search).get('t') || '';
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function tinte(hex){
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#f4efe8';
+    var n = parseInt(m[1], 16);
+    return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(function(v){ return Math.round(v + (255 - v) * 0.86).toString(16).padStart(2, '0'); }).join('');
+  }
+  function pintar(r){
+    var n = r.negocio || {}, c = r.cita || {};
+    if (n.color) document.documentElement.style.setProperty('--acento', n.color);
+    if (n.nombre) document.title = 'Confirmar cita — ' + n.nombre;
+    var ok = !!r.ok;
+    var titulos = {
+      confirmada: ['¡Cita confirmada!', 'Gracias por confirmar. Te esperamos.'],
+      ya_confirmada: ['Tu cita ya estaba confirmada', 'Todo listo. Te esperamos.'],
+      completada: ['Esta cita ya se realizó', 'Gracias por visitarnos.'],
+      cancelada: ['Esta cita fue cancelada', 'Si quieres una nueva fecha, escríbenos.'],
+      pasada: ['Esta cita ya pasó', 'Si quieres agendar otra, escríbenos.']
+    };
+    var t = titulos[r.estado] || (ok ? titulos.confirmada : ['No pudimos confirmar', r.error || 'Inténtalo de nuevo.']);
+    var html = '';
+    if (n.logo && !/^data:/.test(n.logo)) html += '<img class="logo" src="' + esc(n.logo) + '" alt="">';
+    if (n.nombre) html += '<div class="neg">' + esc(n.nombre) + '</div>';
+    html += '<div class="marca" style="background:' + (ok ? tinte(n.color) : '#FBEDEE') + ';color:' + (ok ? 'var(--acento)' : '#C2695A') + '">' + (ok ? '✓' : '!') + '</div>';
+    html += '<h1>' + esc(t[0]) + '</h1><p class="sub">' + esc(t[1]) + '</p>';
+    if (c.servicio){
+      var filas = [['Servicio', c.servicio]];
+      if (c.profesional) filas.push(['Profesional', c.profesional]);
+      if (c.sucursal) filas.push(['Sucursal', c.sucursal]);
+      filas.push(['Fecha', c.fecha], ['Hora', c.hora]);
+      html += '<div class="datos">' + filas.map(function(f){ return '<div class="fila"><div class="et">' + esc(f[0]) + '</div><div class="val">' + esc(f[1]) + '</div></div>'; }).join('') + '</div>';
+    }
+    if (n.whatsapp){
+      var msg = encodeURIComponent('Hola, tengo una consulta sobre mi cita' + (c.fecha ? ' del ' + c.fecha + ' a las ' + c.hora : '') + '.');
+      html += '<a class="btn" href="https://wa.me/' + esc(n.whatsapp) + '?text=' + msg + '">Escribir por WhatsApp</a>';
+    }
+    html += '<div class="pie">Enviado con Annly</div>';
+    cont.innerHTML = html;
+  }
+  if (!token){ pintar({ ok:false, error:'Este enlace no es válido. Revisa el correo de tu recordatorio.' }); return; }
+  fetch(URL_FN, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ accion:'confirmar', token: token }) })
+    .then(function(r){ return r.json(); })
+    .then(pintar)
+    .catch(function(){ pintar({ ok:false, error:'No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo.' }); });
+})();
+</script>
+</body>
+</html>

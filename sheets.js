@@ -1812,6 +1812,21 @@ const Sheets = {
   },
 
 
+  // El negocio marca la asistencia como confirmada (la clienta confirmó por WhatsApp o llamada).
+  // Con cita doble se marcan las dos.
+  async confirmarAsistenciaCita(citaId) {
+    await window.AnnlyReady;
+    const { data: cita, error: e1 } = await sbClient.from('appointments').select('id, grupo_cita_id')
+      .eq('id', citaId).eq('business_id', BUSINESS_ID).maybeSingle();
+    if (e1) throw e1;
+    if (!cita) throw new Error('No se encontró la cita.');
+    let q = sbClient.from('appointments').update({ asistencia_confirmada_en: new Date().toISOString(), asistencia_confirmada_por: 'negocio' })
+      .eq('business_id', BUSINESS_ID);
+    q = cita.grupo_cita_id ? q.eq('grupo_cita_id', cita.grupo_cita_id) : q.eq('id', cita.id);
+    const { error } = await q;
+    if (error) throw error;
+  },
+
   async getCitas() {
 
     await window.AnnlyReady;
@@ -1969,7 +1984,17 @@ const Sheets = {
 
         // Cortesía: no se cobra a la clienta; el profesional recibe su comisión sobre el precio de lista
         esCortesia:
-          !!c.es_cortesia
+          !!c.es_cortesia,
+        cortesiaPct:
+          c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null,
+
+        // Recordatorio de 24 h y confirmación de asistencia
+        recordatorioEnviadoEn:
+          c.recordatorio_enviado_en || null,
+        asistenciaConfirmadaEn:
+          c.asistencia_confirmada_en || null,
+        asistenciaConfirmadaPor:
+          c.asistencia_confirmada_por || null
 
       }));
   },
@@ -2071,7 +2096,7 @@ const Sheets = {
           cita.citaId,
 
         // Cortesía (solo se manda si aplica)
-        ...(cita.esCortesia ? { es_cortesia: true } : {}),
+        ...(cita.esCortesia ? { es_cortesia: true, cortesia_pct: Number(cita.cortesiaPct) || 100 } : {}),
 
         // Abono pagado a mano (número + comprobante): queda por confirmar hasta que el
         // negocio revise el pago. Con el botón real de Yappy o sin abono: confirmada.
@@ -3815,11 +3840,13 @@ const Sheets = {
     // Comisión: se calcula y se congela en la cita al momento de completarla
     // (si luego cambia el % del profesional o del servicio, no altera lo ya generado)
     const { data: citaActual } = await sbClient.from('appointments')
-      .select('employee_id, servicio_nombre, grupo_cita_id, fecha, es_cortesia, precio_total, precio_final')
+      .select('employee_id, servicio_nombre, grupo_cita_id, fecha, es_cortesia, cortesia_pct, precio_total, precio_final')
       .eq('id', citaId).eq('business_id', BUSINESS_ID).maybeSingle();
     // Cortesía: a la clienta no se le cobra nada (no entra ingreso) y la comisión sale del precio de lista
+    // Cortesía total (100%): no hay cobro. Cortesía parcial: se cobra lo que falta como siempre.
     const esCortesia = !!(citaActual && citaActual.es_cortesia);
-    if (esCortesia) { datos = Object.assign({}, datos, { pagos: [], extras: [], propina: null }); }
+    const cortesiaTotal = esCortesia && (Number(citaActual.cortesia_pct) || 100) >= 100;
+    if (cortesiaTotal) { datos = Object.assign({}, datos, { precioCobrado: 0, pagos: [], extras: [], propina: null }); }
     const precioLista = esCortesia ? (Number(citaActual.precio_total) || Number(citaActual.precio_final) || 0) : 0;
     if (esCortesia && !(precioLista > 0)) throw new Error('Esta cortesía no tiene precio de lista: no se puede calcular la comisión.');
     if (citaActual && citaActual.grupo_cita_id) {
@@ -3834,7 +3861,7 @@ const Sheets = {
       comisionMonto = Math.round(Number(esCortesia ? precioLista : (datos.precioCobrado || 0)) * comisionPct) / 100;
     }
 
-    const marca = { completada_en: new Date().toISOString(), precio_cobrado: esCortesia ? 0 : datos.precioCobrado, comision_pct: comisionPct, comision_monto: comisionMonto };
+    const marca = { completada_en: new Date().toISOString(), precio_cobrado: cortesiaTotal ? 0 : datos.precioCobrado, comision_pct: comisionPct, comision_monto: comisionMonto };
     if (datos.ajusteDetalle) marca.ajuste_detalle = datos.ajusteDetalle;
     // Motivo por el que un certificado validado al reservar no se aplicó (trazabilidad)
     if (datos.certNoAplicadoMotivo) marca.certificado_no_aplicado_motivo = datos.certNoAplicadoMotivo;
@@ -4367,7 +4394,7 @@ const Sheets = {
   // Arma el detalle completo (citas, ventas, propinas, adelantos) de un profesional en un rango
   async _detalleCierreProfesional(employeeId, desdeISO, hastaISO, locationId) {
     const [citas, ventas, propinas, adelantos] = await Promise.all([
-      this._enSede(sbClient.from('appointments').select('fecha, servicio_nombre, cliente_nombre, precio_cobrado, precio_total, es_cortesia, comision_pct, comision_monto')
+      this._enSede(sbClient.from('appointments').select('fecha, servicio_nombre, cliente_nombre, precio_cobrado, precio_total, es_cortesia, cortesia_pct, comision_pct, comision_monto')
         .eq('business_id', BUSINESS_ID).eq('employee_id', employeeId).not('completada_en', 'is', null)
         .gte('fecha', desdeISO).lte('fecha', hastaISO), locationId),
       this._enSede(sbClient.from('local_sales').select('fecha, servicio_nombre, cliente_nombre, monto, comision_pct, comision_monto')
@@ -4382,7 +4409,7 @@ const Sheets = {
     ]);
     return {
       // Cortesía: se muestra con su precio de lista (base de la comisión) y marcada en el servicio
-      citas: (citas.data || []).map(c => ({ fecha: c.fecha, servicio: c.es_cortesia ? (c.servicio_nombre + ' (Cortesía)') : c.servicio_nombre, cliente: c.cliente_nombre, precio: Number((c.es_cortesia ? c.precio_total : c.precio_cobrado) || 0), cortesia: !!c.es_cortesia, comisionPct: Number(c.comision_pct || 0), comisionMonto: Number(c.comision_monto || 0) })),
+      citas: (citas.data || []).map(c => ({ fecha: c.fecha, servicio: c.es_cortesia ? (c.servicio_nombre + ' (Cortesía' + ((Number(c.cortesia_pct) || 100) < 100 ? ' ' + Number(c.cortesia_pct) + '%' : '') + ')') : c.servicio_nombre, cliente: c.cliente_nombre, precio: Number((c.es_cortesia ? c.precio_total : c.precio_cobrado) || 0), cortesia: !!c.es_cortesia, comisionPct: Number(c.comision_pct || 0), comisionMonto: Number(c.comision_monto || 0) })),
       ventas: (ventas.data || []).map(v => ({ fecha: v.fecha, servicio: v.servicio_nombre, cliente: v.cliente_nombre, precio: Number(v.monto || 0), comisionPct: Number(v.comision_pct || 0), comisionMonto: Number(v.comision_monto || 0) })),
       propinas: (propinas.data || []).map(p => ({ id: p.id, fecha: p.fecha, cliente: p.cliente_nombre, servicio: p.servicio_nombre, monto: Number(p.monto), estado: p.estado })),
       adelantos: (adelantos.data || []).map(a => ({ fecha: a.fecha, monto: Number(a.monto), nota: a.nota || '' }))
@@ -4664,12 +4691,13 @@ const Sheets = {
     const [pagos, cierresProf, cortesias] = await Promise.all([
       this._enSede(sbClient.from('finance_payments').select('monto').eq('business_id', BUSINESS_ID).eq('estado', 'confirmado').gte('fecha', desdeISO).lte('fecha', hastaISO), locationId),
       this._enSede(sbClient.from('cierres_profesional').select('employee_id, comision_total, propinas_total, neto_pagado').eq('business_id', BUSINESS_ID).eq('periodo_desde', desdeISO).eq('periodo_hasta', hastaISO), locationId),
-      // Cortesías del periodo: no dejan ingreso, pero su comisión sí se paga (es su costo)
-      this._enSede(sbClient.from('appointments').select('comision_monto').eq('business_id', BUSINESS_ID).eq('es_cortesia', true).not('completada_en', 'is', null).gte('fecha', desdeISO).lte('fecha', hastaISO), locationId)
+      // Cortesías del periodo (totales o parciales): la comisión se paga sobre el precio real
+      this._enSede(sbClient.from('appointments').select('precio_total, precio_cobrado').eq('business_id', BUSINESS_ID).eq('es_cortesia', true).not('completada_en', 'is', null).gte('fecha', desdeISO).lte('fecha', hastaISO), locationId)
     ]);
     const cortesiasResumen = {
       cantidad: (cortesias.data || []).length,
-      costo: Math.round((cortesias.data || []).reduce((s, c) => s + Number(c.comision_monto || 0), 0) * 100) / 100
+      // Lo que el negocio dejó de cobrar: precio real − lo cobrado
+      descuento: Math.round((cortesias.data || []).reduce((s, c) => s + Math.max(0, Number(c.precio_total || 0) - Number(c.precio_cobrado || 0)), 0) * 100) / 100
     };
     const ingresosTotal = Math.round((pagos.data || []).reduce((s, p) => s + Number(p.monto), 0) * 100) / 100;
     const comisionesTotal = Math.round((cierresProf.data || []).reduce((s, c) => s + Number(c.comision_total), 0) * 100) / 100;

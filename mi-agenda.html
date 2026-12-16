@@ -355,6 +355,12 @@ body.rosa .dres{color:#b4566f}
     if (c.estado === 'por_confirmar' || c.estado === 'pendiente') inf.appendChild(el('span', 'tag pc', 'Por confirmar'));
     else if (!REG[c.id]) inf.appendChild(el('span', 'tag ok', 'Confirmada'));
     if (c.sede) inf.appendChild(el('span', 'tag sd', c.sede));
+    if (c.cortesia) inf.appendChild(el('span', 'tag sd', 'Cortesía' + (c.cortesia < 100 ? ' ' + c.cortesia + '%' : '')));
+    // Recordatorio de 24 h: confirmó, o lleva 12 h sin confirmar (el estudio la contacta)
+    if (!REG[c.id] && c.estado === 'confirmada') {
+      if (c.asistencia) inf.appendChild(el('span', 'tag ok', 'Asistencia confirmada'));
+      else if (c.sinConfirmar) inf.appendChild(el('span', 'tag pc', 'Sin confirmar'));
+    }
     if (datos) { var ac = accionesCita(c); if (ac) inf.appendChild(ac); }
     card.appendChild(hr); card.appendChild(inf); return card;
   }

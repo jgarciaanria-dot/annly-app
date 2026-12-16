@@ -4849,6 +4849,16 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
           <input type="checkbox" id="ac-cortesia" onchange="acToggleCortesia()"/>
           <span><strong>Cita de cortesía</strong> — no se le cobra a la clienta; el profesional recibe su comisión sobre el precio del servicio</span>
         </label>
+        <div id="ac-cortesia-pct-wrap" style="display:none;margin-top:8px;">
+          <label class="flbl" style="margin-bottom:6px;">¿Cuánto es de cortesía?</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn-ico ac-cort-chip" data-pct="100" onclick="acElegirCortesiaPct(100)" style="height:32px;padding:0 12px;font-size:12px;">100% · gratis</button>
+            <button type="button" class="btn-ico ac-cort-chip" data-pct="50" onclick="acElegirCortesiaPct(50)" style="height:32px;padding:0 12px;font-size:12px;">50%</button>
+            <button type="button" class="btn-ico ac-cort-chip" data-pct="25" onclick="acElegirCortesiaPct(25)" style="height:32px;padding:0 12px;font-size:12px;">25%</button>
+            <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-soft);">Otro
+              <input class="fi" id="ac-cortesia-pct" type="number" min="1" max="100" step="1" value="100" oninput="acElegirCortesiaPct(this.value, true)" style="width:70px;height:32px;padding:0 8px;"/> %</span>
+          </div>
+        </div>
         <p id="ac-cortesia-info" class="annly-helper-msg" style="display:none;margin-top:6px;"></p>
       </div>
 
@@ -12987,7 +12997,7 @@ async function abrirCompletarCita(id){
       <select class="fi" id="fc-prof">${!c.empleadoId ? '<option value="">Elige el profesional…</option>' : ''}${emps.map(e => `<option value="${e.id}"${e.id === c.empleadoId ? ' selected' : ''}>${escCat(e.nombre)}</option>`).join('')}</select>
       <p style="font-size:11px;color:var(--ink-soft);margin-top:6px;">Sus comisiones se calculan sobre este profesional.</p>
     </div>` : '';
-  if (c.esCortesia) return abrirCompletarCortesia(c, htmlProf);
+  if (c.esCortesia && (Number(c.cortesiaPct) || 100) >= 100) return abrirCompletarCortesia(c, htmlProf);
   const consultar = !!c.precioEsConsultar;
   const base = Number(c.precioTotal) || 0;
   const pct = Number(c.descuentoCupon) || 0;
@@ -13505,6 +13515,7 @@ function htmlCardCitaDoble(c){
   const chip = (txt, bg, fg) => `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:600;background:${bg};color:${fg};">${txt}</span>`;
   const chips = [chip('<i class="ti ti-users" style="font-size:11px;margin-right:4px;"></i>Cita doble', '#F3EDFB', '#7C4DA0')];
   if (chipSucursalCita(c)) chips.push(chipSucursalCita(c));
+  if (!esCancelada && chipAsistenciaCita(p)) chips.push(chipAsistenciaCita(p));
   if (abono > 0) chips.push(chip('Abono ' + fmtDinero(abono) + (p.metodoPago ? ' · ' + metodoAbonoTexto(p.metodoPago) : ''), '#F3EDFB', '#7C4DA0'));
   if (completada){
     chips.push(chip('Cobrada ' + fmtDinero((Number(p.precioCobrado)||0) + (Number(o.precioCobrado)||0)), '#E9F6EF', '#159A61'));
@@ -13603,6 +13614,30 @@ async function rechazarAbonoAdmin(id){
   catch(e){ console.error(e); alert('No se pudo cancelar.' + (e && e.message ? ' (' + e.message + ')' : '')); }
 }
 
+// Confirmación de asistencia (recordatorio de 24 h). Nada se cancela solo: si a las 12 h del
+// recordatorio no ha confirmado, queda en ámbar para gestionarla por contacto.
+const HORAS_PARA_CONFIRMAR = 12;
+function chipAsistenciaCita(c){
+  if (!c || c.estado === 'cancelada' || c.completadaEn) return '';
+  const base = 'display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;';
+  if (c.asistenciaConfirmadaEn){
+    const quien = c.asistenciaConfirmadaPor === 'negocio' ? 'Marcada por el negocio' : 'Confirmó desde el correo';
+    return `<span title="${quien}" style="${base}background:#E9F6EF;color:#159A61;"><i class="ti ti-user-check" style="font-size:11px;"></i> Asistencia confirmada</span>`;
+  }
+  if (!c.recordatorioEnviadoEn) return '';
+  const horas = (Date.now() - new Date(c.recordatorioEnviadoEn).getTime()) / 3600000;
+  const nombreEsc = escJs(c.nombre || '');
+  if (horas >= HORAS_PARA_CONFIRMAR){
+    return `<button type="button" onclick="confirmarAsistenciaAdmin('${c.id}','${nombreEsc}')" title="No ha confirmado. Contáctala y, si confirma, tócalo para marcarla." style="${base}border:1px solid #F3D9B1;background:#FFF2E0;color:#B5650D;cursor:pointer;"><i class="ti ti-alert-triangle" style="font-size:11px;"></i> Sin confirmar</button>`;
+  }
+  return `<button type="button" onclick="confirmarAsistenciaAdmin('${c.id}','${nombreEsc}')" title="Se le envió el recordatorio. Si te confirma por otro medio, tócalo para marcarla." style="${base}border:1px solid var(--line);background:var(--bg);color:var(--ink-soft);cursor:pointer;"><i class="ti ti-bell" style="font-size:11px;"></i> Recordatorio enviado</button>`;
+}
+async function confirmarAsistenciaAdmin(id, nombre){
+  if (!confirm('¿Marcar que ' + (nombre || 'la clienta') + ' confirmó su asistencia?')) return;
+  try { await Sheets.confirmarAsistenciaCita(id); loadCitas(); }
+  catch(e){ console.error(e); alert('No se pudo marcar la confirmación.' + (e && e.message ? ' (' + e.message + ')' : '')); }
+}
+
 function htmlCardCita(c){
   if (c.esDoble) return htmlCardCitaDoble(c);
   const cat = PALETA_CAT_CITAS[c.categoria] || {bg:'#F1EEE7', fg:'#8A8378'};
@@ -13611,7 +13646,7 @@ function htmlCardCita(c){
   const nombreEsc = escJs(c.nombre);
   const btnStyle = 'width:122px;flex:0 0 122px;padding:0 9px;height:32px;font-size:10.5px;gap:5px;font-weight:700;';
   const precio = c.esCortesia
-    ? '<s style="color:var(--ink-soft);font-weight:500;">$' + parseFloat(c.precioTotal || 0).toFixed(2) + '</s> $0.00'
+    ? '<s style="color:var(--ink-soft);font-weight:500;">$' + parseFloat(c.precioTotal || 0).toFixed(2) + '</s> $' + ((Number(c.cortesiaPct) || 100) >= 100 ? 0 : Math.round(Number(c.precioTotal || 0) * (100 - Number(c.cortesiaPct)))/100).toFixed(2)
     : (c.precioEsConsultar ? 'A consultar' : (c.precioTotal != null ? '$' + parseFloat(c.precioTotal).toFixed(2) : ''));
   const esCancelada = c.estado === 'cancelada';
   const acciones = esCancelada
@@ -13651,7 +13686,8 @@ function htmlCardCita(c){
           <span style="font-size:12px;font-weight:700;color:var(--ink);">${precio}</span>
           ${c.empleadoNombre ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--ink-soft);"><i class="ti ti-user" style="font-size:11px;"></i>${escH(c.empleadoNombre)}</span>` : ''}
           ${chipSucursalCita(c)}
-          ${c.esCortesia ? '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;background:#FFF2E0;color:#B5650D;"><i class="ti ti-gift" style="font-size:11px;"></i> Cortesía' + (c.completadaEn && c.comisionMonto != null ? ' · comisión ' + fmtDinero(c.comisionMonto) : '') + '</span>' : ''}
+          ${chipAsistenciaCita(c)}
+          ${c.esCortesia ? '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;background:#FFF2E0;color:#B5650D;"><i class="ti ti-gift" style="font-size:11px;"></i> Cortesía' + ((Number(c.cortesiaPct) || 100) < 100 ? ' ' + Number(c.cortesiaPct) + '%' : '') + (c.completadaEn && c.comisionMonto != null ? ' · comisión ' + fmtDinero(c.comisionMonto) : '') + '</span>' : ''}
           ${insignia}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;">${chipsPagoCita(c)}</div>
@@ -13705,7 +13741,7 @@ async function abrirDetalleCita(id){
     '<div id="cd-doble"></div>' +
     titulo('Pago', 'ti-cash');
   html += fila('Precio del servicio', r.precio == null ? 'A consultar' : fmtDinero(r.precio), {icon:'ti-tag', tone:'money'});
-  if (c.esCortesia) html += fila('Cortesía', 'No se cobra a la clienta · comisión ' + (c.comisionMonto != null ? fmtDinero(c.comisionMonto) : 'al completar') + ' (sobre el precio del servicio)', {icon:'ti-gift'});
+  if (c.esCortesia) html += fila('Cortesía' + ((Number(c.cortesiaPct) || 100) < 100 ? ' ' + Number(c.cortesiaPct) + '%' : ''), ((Number(c.cortesiaPct) || 100) < 100 ? 'Se cobra el resto' : 'No se cobra a la clienta') + ' · comisión ' + (c.comisionMonto != null ? fmtDinero(c.comisionMonto) : 'al completar') + ' (sobre el precio del servicio)', {icon:'ti-gift'});
   if (c.completadaEn && c.precioCobrado != null && (r.precio == null || Math.abs(Number(c.precioCobrado) - r.precio) >= 0.005)){
     html += fila('Costo total del servicio', fmtDinero(c.precioCobrado), {icon:'ti-receipt-2', tone:'money'});
     if (r.precio != null){
@@ -13893,6 +13929,7 @@ async function abrirModalAgregarCita(opts){
   ['ac-nombre','ac-tel','ac-correo','ac-nota','ac-precio'].forEach(id => { elFin(id).value = ''; });
   elFin('ac-msg').textContent = '';
   elFin('ac-cortesia').checked = false;
+  elFin('ac-cortesia-pct').value = 100;
   elFin('ac-cortesia-info').style.display = 'none';
   elFin('ac-prof-wrap').style.display = 'none';
   elFin('ac-hora-sec').style.display = 'none';
@@ -13972,7 +14009,9 @@ async function acServicioCambio(){
   }
 
   elFin('ac-precio').value = AC.svc.price > 0 ? AC.svc.price : '';
+  elFin('ac-precio').dataset.cortesia = '';
   acPrecioCambio();
+  if (acEsCortesia()) acAplicarPrecioCortesia();
 
   try { AC.emps = await Sheets.getEmpleadosParaServicio(AC.svc.id); } catch(e){ AC.emps = []; }
   // Solo los profesionales que atienden en la sucursal elegida
@@ -14191,11 +14230,47 @@ function acHoraElegida(key){
 
 // Cortesía: no hay cobro, certificado ni ventas adicionales; solo se puede marcar como completada
 function acEsCortesia(){ return !!(elFin('ac-cortesia') && elFin('ac-cortesia').checked); }
+function acCortesiaPct(){
+  const v = Math.round(Number(elFin('ac-cortesia-pct') && elFin('ac-cortesia-pct').value) || 0);
+  return Math.min(100, Math.max(0, v));
+}
+// Cortesía total (100%): no hay cobro. Parcial: se cobra el resto con el flujo normal.
+function acEsCortesiaTotal(){ return acEsCortesia() && acCortesiaPct() >= 100; }
+function acElegirCortesiaPct(v, desdeInput){
+  const pct = Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
+  if (!desdeInput) elFin('ac-cortesia-pct').value = pct || '';
+  acToggleCortesia();
+}
+// Con cortesía parcial, el precio a cobrar sale del precio real menos el porcentaje (no se edita a mano)
+function acAplicarPrecioCortesia(){
+  const inp = elFin('ac-precio');
+  if (!inp || !AC || !AC.svc) return;
+  const lista = AC.svc.price > 0 ? AC.svc.price : 0;
+  if (acEsCortesia() && lista > 0){
+    const pct = acCortesiaPct();
+    inp.value = pct >= 100 ? 0 : Math.round(lista * (100 - pct)) / 100;
+    inp.readOnly = true;
+  } else {
+    inp.readOnly = false;
+    if (lista > 0 && inp.dataset.cortesia === '1') inp.value = lista;
+  }
+  inp.dataset.cortesia = acEsCortesia() ? '1' : '';
+  if (typeof acPrecioCambio === 'function') acPrecioCambio();
+}
 function acToggleCortesia(){
   const cort = acEsCortesia();
+  elFin('ac-cortesia-pct-wrap').style.display = cort ? 'block' : 'none';
+  const pctAct = acCortesiaPct();
+  document.querySelectorAll('#ov-agregar-cita .ac-cort-chip').forEach(b => {
+    const on = cort && Number(b.dataset.pct) === pctAct;
+    b.style.background = on ? '#FFF2E0' : '';
+    b.style.borderColor = on ? '#F3D9B1' : '';
+    b.style.color = on ? '#B5650D' : '';
+  });
+  acAplicarPrecioCortesia();
   elFin('ac-cert-wrap').style.display = (!cort && moduloDisponible('CERTIFICADOS')) ? 'block' : 'none';
   const lbl = document.querySelector('#ac-cobro-wrap .annly-check-label span');
-  if (lbl) lbl.textContent = cort ? 'Marcar como completada ahora' : 'Cobrar y marcar como completada ahora';
+  if (lbl) lbl.textContent = acEsCortesiaTotal() ? 'Marcar como completada ahora' : 'Cobrar y marcar como completada ahora';
   acInfoCortesia();
   acToggleCompletar();
 }
@@ -14204,25 +14279,35 @@ function acInfoCortesia(){
   if (!info) return;
   if (!acEsCortesia()){ info.style.display = 'none'; return; }
   const precio = (AC && AC.svc && AC.svc.price > 0) ? AC.svc.price : 0;
+  const pct = acCortesiaPct();
   info.style.display = 'block';
-  info.style.color = precio > 0 ? 'var(--ink-soft)' : '#c0392b';
+  info.style.color = (precio > 0 && pct > 0) ? 'var(--ink-soft)' : '#c0392b';
+  const cobro = pct >= 100 ? 0 : Math.round(precio * (100 - pct)) / 100;
   info.textContent = !(AC && AC.svc) ? 'Elige el servicio para ver la comisión.'
-    : (precio > 0 ? 'Cobro a la clienta: $0.00. La comisión del profesional se calcula sobre ' + fmtDinero(precio) + ' (precio del servicio) y el negocio la asume como costo.'
-                  : 'Este servicio no tiene precio fijo: no se puede usar como cortesía.');
+    : !(precio > 0) ? 'Este servicio no tiene precio fijo: no se puede usar como cortesía.'
+    : !(pct > 0) ? 'Indica el porcentaje de cortesía (1 a 100).'
+    : 'Cortesía ' + pct + '%: se le cobra ' + fmtDinero(cobro) + ' a la clienta (en vez de ' + fmtDinero(precio) + '). La comisión del profesional se calcula sobre el precio real, ' + fmtDinero(precio) + '.';
 }
 
 function acToggleCompletar(){
-  const cobrar = elFin('ac-completar').checked && moduloDisponible('FINANZAS') && !acEsCortesia();
+  const cobrar = elFin('ac-completar').checked && moduloDisponible('FINANZAS') && !acEsCortesiaTotal();
   elFin('ac-cobro-detalle').style.display = cobrar ? 'block' : 'none';
   acRecalcularCobro();
   acActualizarBoton();
 }
 
 // Montos de la cita: el certificado se descuenta primero y el resto se cobra
+// Precio de referencia de la cita: el del servicio, o con la cortesía parcial ya descontada
+function acPrecioCatalogo(){
+  const lista = (AC && AC.svc && AC.svc.price > 0) ? AC.svc.price : 0;
+  if (lista > 0 && typeof acEsCortesia === 'function' && acEsCortesia() && !acEsCortesiaTotal()) return Math.round(lista * (100 - acCortesiaPct())) / 100;
+  return lista;
+}
+
 function acMontos(){
-  const cobrar = !!(elFin('ac-completar').checked && moduloDisponible('FINANZAS')) && !acEsCortesia();
+  const cobrar = !!(elFin('ac-completar').checked && moduloDisponible('FINANZAS')) && !acEsCortesiaTotal();
   const precioIngresado = Math.round((parseFloat(elFin('ac-precio').value) || 0)*100)/100;
-  const precio = cobrar ? precioIngresado : ((AC.svc && AC.svc.price > 0) ? AC.svc.price : 0);
+  const precio = cobrar ? precioIngresado : acPrecioCatalogo();
   // Precio no fijo ("desde…", "consultar"): si solo se agenda (sin cobrar ahora), el certificado se valida
   // pero no se descuenta; se aplica al completar la cita con el precio final.
   const noFijo = !!(AC.svc && (AC.svc.price <= 0 || (AC.svc.precioTexto && String(AC.svc.precioTexto).trim())));
@@ -14243,7 +14328,7 @@ function acRecalcularCobro(){
   // Si el costo cobrado es distinto al precio del servicio, se pide el detalle de qué se hizo
   const wrapAj = elFin('ac-ajuste-wrap');
   if (wrapAj){
-    const catalogo = (AC.svc && AC.svc.price > 0) ? AC.svc.price : 0;
+    const catalogo = acPrecioCatalogo();
     const difP = Math.round((m.precio - catalogo)*100)/100;
     if (m.cobrar && catalogo > 0 && m.precio > 0 && Math.abs(difP) >= 0.005){
       wrapAj.style.display = 'block';
@@ -14300,7 +14385,7 @@ async function acAplicarCertificado(){
 
 function acActualizarBoton(){
   const cobrar = elFin('ac-completar').checked && moduloDisponible('FINANZAS');
-  if (acEsCortesia()){
+  if (acEsCortesiaTotal()){
     elFin('ac-btn').innerHTML = cobrar
       ? '<i class="ti ti-gift" style="font-size:17px;"></i> Agregar cortesía completada'
       : '<i class="ti ti-gift" style="font-size:17px;"></i> Agregar cortesía';
@@ -14319,7 +14404,12 @@ async function guardarAgregarCita(){
   if (!AC.svc){ msg.textContent = 'Elige el servicio.'; return; }
   if (AC.emps.length > 1 && !AC.empId){ msg.textContent = 'Elige el profesional que atenderá (sus comisiones dependen de esto).'; return; }
   if (!AC.dia || !AC.hora){ msg.textContent = 'Elige la fecha y la hora.'; return; }
-  if (acEsCortesia()) return guardarCortesia();
+  if (acEsCortesia()){
+    if (!(AC.svc.price > 0)){ msg.textContent = 'Este servicio no tiene precio fijo: no se puede registrar como cortesía.'; return; }
+    if (!(acCortesiaPct() > 0)){ msg.textContent = 'Indica el porcentaje de cortesía (1 a 100).'; return; }
+  }
+  if (acEsCortesiaTotal()) return guardarCortesia();
+  const cortParcial = acEsCortesia() ? acCortesiaPct() : 0;
 
   const M = acMontos();
   const cobrar = M.cobrar;
@@ -14329,7 +14419,7 @@ async function guardarAgregarCita(){
   let ajusteDetalle = '';
   if (cobrar){
     if (!(precio > 0)){ msg.textContent = 'Ingresa el precio final del servicio.'; return; }
-    const catalogo = AC.svc.price > 0 ? AC.svc.price : 0;
+    const catalogo = acPrecioCatalogo();
     const difP = Math.round((precio - catalogo)*100)/100;
     if (catalogo > 0 && Math.abs(difP) >= 0.005){
       ajusteDetalle = elFin('ac-ajuste').value.trim();
@@ -14366,7 +14456,9 @@ async function guardarAgregarCita(){
       precioTotal: (AC.svc.price > 0 ? AC.svc.price : precioConocido), precioEsConsultar: precioConocido <= 0,
       fecha: fechaTexto, hora: AC.hora, duracionMin: AC.svc.durMin || 60,
       comprobante: 'Cita en el local', abonoMonto: 0, abonoTipo: '', metodoPago: '',
-      cuponUsado: '', descuentoCupon: 0,
+      // Cortesía parcial: el descuento queda como cupón "Cortesía" (el panel ya sabe mostrarlo y cobrarlo)
+      cuponUsado: cortParcial ? 'Cortesía' : '', descuentoCupon: cortParcial || 0,
+      ...(cortParcial ? { esCortesia: true, cortesiaPct: cortParcial } : {}),
       precioFinal: Math.max(0, precioConocido - certUsado),
       certificadoCodigo: (certUsado > 0 || M.certPorAplicar) ? AC.cert.codigo : null,
       certificadoMonto: certUsado > 0 ? certUsado : null,
@@ -14448,7 +14540,7 @@ async function guardarCortesia(){
       cuponUsado: '', descuentoCupon: 0,
       citaId: 'cita-' + Date.now(), empleadoId,
       locationId: AC.suc ? AC.suc.id : null,
-      esCortesia: true
+      esCortesia: true, cortesiaPct: 100
     });
   } catch(e){
     console.error(e);
