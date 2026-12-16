@@ -3945,7 +3945,7 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
         <div class="pg-title">Citas</div>
         <div class="pg-sub">Gestiona y administra todas las citas del estudio</div>
       </div>
-      <div class="pg-act"><button class="btn-add" onclick="abrirModalAgregarCita()"><i class="ti ti-plus"></i> Agregar cita</button></div>
+      <div class="pg-act"><button class="btn-add" onclick="abrirModalAgregarCita({ cortesia:true })" title="Cita sin costo (o con un % de descuento) para la clienta; la profesional cobra su comisión sobre el precio real"><i class="ti ti-gift"></i> Cortesía</button><button class="btn-add" onclick="abrirModalAgregarCita()"><i class="ti ti-plus"></i> Agregar cita</button></div>
     </div>
     <div class="adm-sec">
       <div class="adm-sec-hdr"><span class="adm-sec-title">Citas</span></div>
@@ -4845,7 +4845,7 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
 
       <div class="annly-modal-section">
         <div class="fg annly-field"><label class="flbl">Nota <span class="annly-optional">Opcional</span></label><input class="fi" id="ac-nota"/></div>
-        <label class="annly-check-label" id="ac-cortesia-wrap" style="margin-top:4px;">
+        <label class="annly-check-label" id="ac-cortesia-wrap" style="margin-top:4px;display:none;">
           <input type="checkbox" id="ac-cortesia" onchange="acToggleCortesia()"/>
           <span><strong>Cita de cortesía</strong> — no se le cobra a la clienta; el profesional recibe su comisión sobre el precio del servicio</span>
         </label>
@@ -13914,10 +13914,13 @@ async function abrirModalAgregarCita(opts){
   AC = acNuevoEstado();
   // Desde Finanzas: "Registrar cita en el local" (cliente que llegó sin cita y ya se atendió o se atiende ahora)
   const enLocal = !!(opts && opts.enLocal);
+  // Cortesía: se abre desde su propio botón en Citas; el modo queda fijo mientras el modal está abierto
+  const esCortesia = !!(opts && opts.cortesia);
   const tEl = document.querySelector('#ov-agregar-cita .modal-title');
   const sEl = document.querySelector('#ov-agregar-cita .annly-modal-subtitle');
-  if (tEl) tEl.textContent = enLocal ? 'Registrar cita en el local' : 'Agregar cita';
-  if (sEl) sEl.textContent = enLocal ? 'Cliente sin cita previa: se valida la agenda del profesional y se cobra al momento' : 'Registra una reserva directamente desde el panel';
+  if (tEl) tEl.textContent = esCortesia ? 'Agregar cortesía' : (enLocal ? 'Registrar cita en el local' : 'Agregar cita');
+  if (sEl) sEl.textContent = esCortesia ? 'Sin costo o con descuento para la clienta. La profesional recibe su comisión sobre el precio real del servicio.'
+    : (enLocal ? 'Cliente sin cita previa: se valida la agenda del profesional y se cobra al momento' : 'Registra una reserva directamente desde el panel');
   // Sucursal: se elige primero (solo con más de una); define servicios, profesionales, horario y bloqueos
   if (!SUCURSALES.length && typeof Sheets.getSucursales === 'function'){ try { SUCURSALES = await Sheets.getSucursales(); } catch(e){} }
   const sucActivas = SUCURSALES.filter(x => x.activa);
@@ -13928,7 +13931,7 @@ async function abrirModalAgregarCita(opts){
   if (sucPref) elFin('ac-sucursal').value = sucPref.id;
   ['ac-nombre','ac-tel','ac-correo','ac-nota','ac-precio'].forEach(id => { elFin(id).value = ''; });
   elFin('ac-msg').textContent = '';
-  elFin('ac-cortesia').checked = false;
+  elFin('ac-cortesia').checked = esCortesia;
   elFin('ac-cortesia-pct').value = 100;
   elFin('ac-cortesia-info').style.display = 'none';
   elFin('ac-prof-wrap').style.display = 'none';
