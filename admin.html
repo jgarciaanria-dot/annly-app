@@ -13471,7 +13471,9 @@ function inicialesCita(n){
 // Desglose de pago de una cita: cuánto vale, qué se pagó por adelantado y cuánto falta
 function resumenPagoCita(c){
   const precio = c.precioEsConsultar ? null : (Number(c.precioTotal) || 0);
-  const pct = Number(c.descuentoCupon) || 0;
+  // Cortesía: el % de cortesía funciona como descuento (100% = no se cobra nada)
+  const cortPct = c.esCortesia ? (Number(c.cortesiaPct) || 100) : 0;
+  const pct = cortPct || (Number(c.descuentoCupon) || 0);
   const descFijo = Number(c.descuentoCuponMonto) || 0;
   const descPct = (precio != null && pct > 0) ? Math.round(precio*pct)/100 : 0;
   const desc = (precio != null) ? Math.min(precio, Math.round((descPct + descFijo)*100)/100) : 0;
@@ -13485,7 +13487,7 @@ function resumenPagoCita(c){
   const porCobrar = neto != null ? Math.max(0, Math.round((neto - cert - (descontable ? abono : 0))*100)/100) : null;
   // Cobrado de más: lo pagado por adelantado (certificado + abono descontable) supera el servicio
   const excedente = neto != null ? Math.max(0, Math.round((cert + (descontable ? abono : 0) - neto)*100)/100) : 0;
-  return { precio, pct, descFijo, desc, cert, abono, descontable, neto, porCobrar, excedente };
+  return { precio, pct, descFijo, desc, cert, abono, descontable, neto, porCobrar, excedente, cortPct };
 }
 
 function metodoAbonoTexto(m){ return m === 'yappy' ? 'Yappy' : (m ? 'Transferencia' : ''); }
@@ -13494,7 +13496,8 @@ function chipsPagoCita(c){
   const r = resumenPagoCita(c);
   const chip = (txt, bg, fg) => `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:600;background:${bg};color:${fg};">${txt}</span>`;
   const out = [];
-  if (r.pct > 0) out.push(chip('Cupón ' + r.pct + '%', '#FBEDEE', '#C2695A'));
+  if (r.cortPct > 0) { /* la cortesía ya tiene su propia etiqueta en la tarjeta */ }
+  else if (r.pct > 0) out.push(chip('Cupón ' + r.pct + '%', '#FBEDEE', '#C2695A'));
   if (r.descFijo > 0) out.push(chip('Cupón −' + fmtDinero(r.descFijo), '#FBEDEE', '#C2695A'));
   if (r.cert > 0) out.push(chip('Certificado −' + fmtDinero(r.cert), '#E9F6EF', '#159A61'));
   else if (c.certificadoCodigo && !c.completadaEn) out.push(chip('Certificado por aplicar', '#F3EDFB', '#7C4DA0'));
@@ -13504,6 +13507,7 @@ function chipsPagoCita(c){
   if (c.completadaEn && c.comisionMonto != null) out.push(chip('Comisión ' + fmtDinero(c.comisionMonto), '#F3EDFB', '#7C4DA0'));
   else if (r.porCobrar == null) out.push(chip('Precio por confirmar', '#FBF6E4', '#B08900'));
   else if (r.porCobrar > 0) out.push(chip('Por cobrar ' + fmtDinero(r.porCobrar), '#FBF6E4', '#B08900'));
+  else if (r.cortPct >= 100) out.push(chip('Sin cobro', '#FFF2E0', '#B5650D'));
   else out.push(chip('Pagada por anticipado', '#E9F6EF', '#159A61'));
   return out.join('');
 }
@@ -13764,7 +13768,8 @@ async function abrirDetalleCita(id){
       }
     }
   }
-  if (r.pct > 0 || r.descFijo > 0) html += fila('Cupón' + (c.cuponAplicado ? ' (' + escCat(c.cuponAplicado) + ')' : '') + (r.pct > 0 ? ' ' + r.pct + '%' : ''), '−' + fmtDinero(r.desc), {icon:'ti-discount-2', tone:'neg'});
+  if (r.cortPct > 0) html += fila('Cortesía ' + r.cortPct + '%', '−' + fmtDinero(r.desc), {icon:'ti-gift', tone:'neg'});
+  else if (r.pct > 0 || r.descFijo > 0) html += fila('Cupón' + (c.cuponAplicado ? ' (' + escCat(c.cuponAplicado) + ')' : '') + (r.pct > 0 ? ' ' + r.pct + '%' : ''), '−' + fmtDinero(r.desc), {icon:'ti-discount-2', tone:'neg'});
   if (r.cert > 0) html += '<div id="cd-cert-fila">' + fila('Certificado' + (c.certificadoCodigo ? ' (' + escCat(c.certificadoCodigo) + ')' : ''), '−' + fmtDinero(r.cert), {icon:'ti-gift', tone:'neg'}) + '</div>' +
     '<div id="cd-cert-saldo"></div>';
   // Certificado validado al reservar pero todavía sin descontar (precio no fijo)
