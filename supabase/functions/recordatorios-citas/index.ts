@@ -5,9 +5,11 @@
 //    que tocan (ver public.citas_para_recordatorio) de los negocios con recordatorios_activos.
 //    El correo trae el botón "Confirmar mi cita". Nunca cancela nada: si la clienta no confirma
 //    en 12 h, el panel la muestra en ámbar ("Sin confirmar") para gestionarla por contacto.
+//    En la misma vuelta manda el AVISO del mismo día (3 h antes, sin botón de confirmar) a todas
+//    las citas confirmadas reservadas con 3 h o más de anticipación (ver public.citas_para_aviso).
 // 2) { accion: 'confirmar', token }: lo llama la página /confirmar.html del correo. Marca la
 //    asistencia confirmada (y la otra cita si es doble). No dispara correos (el webhook la ignora).
-// 3) { accion: 'vista', token }: devuelve el HTML del recordatorio sin enviarlo (para revisar).
+// 3) { accion: 'vista' | 'vista_aviso', token }: devuelve el HTML sin enviarlo (para revisar).
 // Seguro de llamar sin sesión: solo envía lo que toca y no devuelve datos privados.
 // =========================================================
 
@@ -41,17 +43,6 @@ function formatearFechaHora(cita) {
   const hNum = parseInt(h);
   const horaLegible = `${hNum > 12 ? hNum - 12 : (hNum === 0 ? 12 : hNum)}:${m} ${hNum >= 12 ? "p.m." : "a.m."}`;
   return { fechaLegible: fechaCapitalizada, horaLegible };
-}
-
-// Correos del negocio: el de acceso al panel (dueño) y, si lo configuró, el correo extra de avisos.
-// Siempre llegan a los dos (sin repetir si son el mismo).
-function correosDelNegocio(negocio, correoDueno) {
-  const lista = [];
-  for (const c of [correoDueno, negocio?.correo_avisos]) {
-    const limpio = String(c || "").trim();
-    if (/^\S+@\S+\.\S+$/.test(limpio) && !lista.some((x) => x.toLowerCase() === limpio.toLowerCase())) lista.push(limpio);
-  }
-  return lista;
 }
 
 async function enviarCorreo(destinatario, nombreRemitente, asunto, html, claveUnica) {
@@ -229,6 +220,39 @@ function armarRecordatorio(cita, negocio, profesional, sucursal) {
   };
 }
 
+// Aviso corto del mismo día: solo recuerda la hora; no pide confirmar nada
+function armarAviso(cita, negocio, profesional, sucursal) {
+  const nombreNegocio = negocio.nombre || "Tu negocio";
+  const tagline = negocio.categoria ? negocio.categoria.toUpperCase() : "";
+  const colorAcento = negocio.color_primario || "#a47c48";
+  const { horaLegible } = formatearFechaHora(cita);
+  const direccion = (sucursal && sucursal.direccion) || negocio.direccion || "";
+  const whatsapp = normalizarWhatsApp((sucursal && sucursal.telefono) || negocio.whatsapp);
+  const filas = [
+    { emoji: "🏷️", etiqueta: "SERVICIO", valor: cita.servicio_nombre || "" },
+    ...(profesional ? [{ emoji: "💆", etiqueta: "PROFESIONAL", valor: profesional }] : []),
+    ...filaSucursal(sucursal, false),
+    { emoji: "🕘", etiqueta: "HOY A LAS", valor: horaLegible }
+  ];
+  const msgWa = encodeURIComponent(`Hola, te escribo por mi cita de hoy a las ${horaLegible} (${cita.servicio_nombre || ""}).`);
+  const botones = [
+    ...(direccion ? [{ emoji: "📍", texto: "Cómo llegar", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccion + ", Panamá")}` }] : []),
+    ...(whatsapp ? [{ emoji: "💬", texto: `Escribir a ${nombreNegocio}`, url: `https://wa.me/${whatsapp}?text=${msgWa}` }] : [])
+  ];
+  const nombre = String(cita.cliente_nombre || "").trim().split(/\s+/)[0];
+  return {
+    asunto: `Hoy a las ${horaLegible}: te esperamos — ${nombreNegocio}`,
+    html: armarPlantillaCorreo({
+      nombreNegocio, tagline, colorAcento, emojiHeader: "⏰",
+      titulo: "¡Hoy es tu cita!", saludo: `¡Hola${nombre ? ", " + nombre : ""}!`,
+      subtitulo: `Te esperamos hoy a las ${horaLegible}. Si se te complica llegar a tiempo, avísanos.`,
+      filas, botones,
+      notaTitulo: null, notaTexto: null,
+      direccion
+    })
+  };
+}
+
 async function datosCita(cita) {
   const { data: negocio } = await sb.from("businesses").select("*").eq("id", cita.business_id).maybeSingle();
   let profesional = null;
@@ -267,7 +291,34 @@ async function enviarPendientes() {
       console.error("Recordatorio falló para la cita", cita.id, e);
     }
   }
-  return { ok: true, revisadas: (citas || []).length, enviados };
+  return { revisadas: (citas || []).length, enviados };
+}
+
+async function enviarAvisos() {
+  const { data: citas, error } = await sb.rpc("citas_para_aviso");
+  if (error) throw error;
+  let enviados = 0;
+  for (const cita of citas || []) {
+    try {
+      const { negocio, profesional, sucursal } = await datosCita(cita);
+      if (!negocio) continue;
+      let q = sb.from("appointments").update({ aviso_enviado_en: new Date().toISOString() }).is("aviso_enviado_en", null);
+      q = cita.grupo_cita_id ? q.eq("grupo_cita_id", cita.grupo_cita_id) : q.eq("id", cita.id);
+      const { data: marcadas, error: errM } = await q.select("id");
+      if (errM || !marcadas || !marcadas.length) continue;
+      const { asunto, html } = armarAviso(cita, negocio, profesional, sucursal);
+      const r = await enviarCorreo(cita.cliente_correo, negocio.nombre || "Tu negocio", asunto, html, `aviso|${cita.id}|${cita.fecha}-${cita.hora}`);
+      if (r && r.ok) enviados++;
+      else {
+        let u = sb.from("appointments").update({ aviso_enviado_en: null });
+        u = cita.grupo_cita_id ? u.eq("grupo_cita_id", cita.grupo_cita_id) : u.eq("id", cita.id);
+        await u;
+      }
+    } catch (e) {
+      console.error("Aviso falló para la cita", cita.id, e);
+    }
+  }
+  return { revisadas: (citas || []).length, enviados };
 }
 
 async function confirmar(token) {
@@ -305,15 +356,17 @@ Deno.serve(async (req) => {
     let body = {};
     try { body = await req.json(); } catch (_) { body = {}; }
     if (body.accion === "confirmar") return json(await confirmar(body.token));
-    if (body.accion === "vista") {
+    if (body.accion === "vista" || body.accion === "vista_aviso") {
       if (!/^[0-9a-f-]{36}$/i.test(String(body.token || ""))) return json({ ok: false, error: "Token no válido" }, 400);
       const { data: cita } = await sb.from("appointments").select("*").eq("confirmacion_token", body.token).maybeSingle();
       if (!cita) return json({ ok: false, error: "No existe" }, 404);
       const { negocio, profesional, sucursal } = await datosCita(cita);
-      const { asunto, html } = armarRecordatorio(cita, negocio, profesional, sucursal);
+      const { asunto, html } = body.accion === "vista" ? armarRecordatorio(cita, negocio, profesional, sucursal) : armarAviso(cita, negocio, profesional, sucursal);
       return json({ ok: true, asunto, html });
     }
-    return json(await enviarPendientes());
+    const recordatorios = await enviarPendientes();
+    const avisos = await enviarAvisos();
+    return json({ ok: true, recordatorios, avisos });
   } catch (e) {
     console.error(e);
     return json({ ok: false, error: String(e?.message || e) }, 500);
