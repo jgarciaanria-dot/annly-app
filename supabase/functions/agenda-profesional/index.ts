@@ -9,15 +9,19 @@
 // finanzas del negocio.
 //
 // Acciones de la profesional:
-//   { accion: "completar", cita, monto? }  → la marca como completada en SU registro (agenda_prof_registros) para
+//   { accion: "completar", cita, monto?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
 //                                             su indicador de ingresos. monto solo si el precio es "por confirmar".
+//                                             extras: [{ detalle, monto }] = adicionales fuera del menú que pidió la clienta
+//                                             durante la cita (ej. "Decoración en 2 uñas", 8). Se suman al total y
+//                                             a la comisión; el detalle queda en "nota".
 //   { accion: "deshacer", cita }           → quita esa marca.
 //   { accion: "disponibilidad", cita, fecha? } → días abiertos de los próximos 45 días y, con fecha, sus horas libres.
 //   { accion: "reprogramar", cita, fecha, hora } → mueve la cita (misma regla de horarios que el panel). Esta SÍ
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
 //   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
-//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada, ahora?, fecha?, hora?, nombre, telefono? }
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, nombre, telefono? }
+//                                             pasada = ya la atendió (hoy o hasta 7 días atrás): queda completada.
 //                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
 // "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
 //
@@ -34,7 +38,7 @@ const DIAS_ATRAS = 7;          // para ver la semana en curso completa
 const DIAS_REGISTRO = 62;      // lo completado que se suma en el indicador (semana y mes en curso)
 const DIAS_REPROGRAMAR = 45;   // hasta cuántos días adelante puede mover una cita
 const OCULTAS = ["cancelada", "cancelado", "rechazado"];
-const CAMPOS_REG = "appointment_id, fecha, monto_servicio, comision_pct, comision_monto";
+const CAMPOS_REG = "appointment_id, fecha, monto_servicio, comision_pct, comision_monto, nota";
 
 // ---- Horarios: misma regla que horarios.js (agenda pública y panel) ----
 // La hora de cierre es la última hora en que se recibe a un cliente, dure lo que dure el servicio.
@@ -69,7 +73,7 @@ const minutosAhoraPanama = () => {
   return aMin(p);
 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const mapReg = (r: any) => ({ cita: r.appointment_id, fecha: r.fecha, monto: Number(r.monto_servicio) || 0, pct: Number(r.comision_pct) || 0, comision: Number(r.comision_monto) || 0 });
+const mapReg = (r: any) => ({ cita: r.appointment_id, fecha: r.fecha, monto: Number(r.monto_servicio) || 0, pct: Number(r.comision_pct) || 0, comision: Number(r.comision_monto) || 0, nota: r.nota || "" });
 
 Deno.serve(async (req) => {
   const CORS = corsPara(req);
@@ -206,10 +210,22 @@ Deno.serve(async (req) => {
         if (!Number.isFinite(m) || m < 0 || m > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
         monto = m;
       }
+      // Adicionales fuera del menú (máx. 5): detalle 2–80 caracteres y monto mayor que 0
+      const crudos = Array.isArray(cuerpo?.extras) ? cuerpo.extras : [];
+      if (crudos.length > 5) return resp({ ok: false, error: "extras_invalidos" }, 400);
+      const extras: { detalle: string; monto: number }[] = [];
+      for (const x of crudos) {
+        const detalle = String(x?.detalle ?? "").replace(/\s+/g, " ").trim().slice(0, 80), m = r2(Number(x?.monto));
+        if (detalle.length < 2 || !Number.isFinite(m) || m <= 0 || m > 5000) return resp({ ok: false, error: "extras_invalidos" }, 400);
+        extras.push({ detalle, monto: m });
+      }
+      const totalExtras = r2(extras.reduce((t, x) => t + x.monto, 0));
+      const nota = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : null;
+      monto = r2(monto + totalExtras);
       const pct = pctDe(cita.service_id);
       const { data: reg, error } = await sb.from("agenda_prof_registros").upsert({
         business_id: B, employee_id: E, appointment_id: cita.id, fecha: cita.fecha, resultado: "atendida",
-        monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota: null,
+        monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota,
         actualizado_en: new Date().toISOString(),
       }, { onConflict: "appointment_id" }).select(CAMPOS_REG).single();
       if (error) { console.error("agenda-profesional completar", error); return resp({ ok: false, error: "no_disponible" }, 500); }
@@ -269,10 +285,17 @@ Deno.serve(async (req) => {
 
       const nombre = String(cuerpo?.nombre || "").trim().slice(0, 80);
       const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
-      const origen = cuerpo?.origen === "llamada" ? "llamada" : "sin_cita";
+      const origen = cuerpo?.origen === "llamada" ? "llamada" : (cuerpo?.origen === "pasada" ? "pasada" : "sin_cita");
       if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
       let fecha: string, hora: string;
-      if (origen === "sin_cita" && cuerpo?.ahora) {
+      if (origen === "pasada") {
+        // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
+        fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
+        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_ATRAS) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+        const hm = aMin(hora);
+        if (hm < 5 * 60 || hm > 23 * 60 + 30 || (fecha === hoy && hm > minutosAhoraPanama())) return resp({ ok: false, error: "hora_invalida" }, 400);
+        hora = aKey(hm);
+      } else if (origen === "sin_cita" && cuerpo?.ahora) {
         // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
         const m = Math.floor(minutosAhoraPanama() / 5) * 5;
         fecha = hoy; hora = aKey(m);
@@ -283,7 +306,7 @@ Deno.serve(async (req) => {
         if (!libres.some((x) => x.key === aKey(aMin(hora)))) return resp({ ok: false, error: "hora_no_disponible" }, 409);
         hora = aKey(aMin(hora));
       }
-      const etiqueta = origen === "llamada" ? "Por llamada" : "Llegó sin cita";
+      const etiqueta = origen === "llamada" ? "Por llamada" : (origen === "pasada" ? "registrada después" : "Llegó sin cita");
       const nota = "[Cita directa · " + etiqueta + " · registrada por " + emp.nombre + "]" + (armado.texto ? " " + armado.texto : "");
       const id = crypto.randomUUID();
       const { error } = await sb.from("appointments").insert({
@@ -298,6 +321,15 @@ Deno.serve(async (req) => {
         console.error("agenda-profesional crear_directa", error);
         return resp({ ok: false, error: /HORARIO_OCUPADO/.test(error.message || "") ? "hora_no_disponible" : "no_disponible" }, /HORARIO_OCUPADO/.test(error.message || "") ? 409 : 500);
       }
+      // Si ya la atendió, queda completada de una vez en su registro (suma a su indicador)
+      if (origen === "pasada") {
+        const pct = pctDe(svc.id);
+        await sb.from("agenda_prof_registros").upsert({
+          business_id: B, employee_id: E, appointment_id: id, fecha, resultado: "atendida",
+          monto_servicio: armado.precio, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(armado.precio * pct / 100), nota: null,
+          actualizado_en: new Date().toISOString(),
+        }, { onConflict: "appointment_id" });
+      }
       return resp({ ok: true, cita: { id, fecha, hora } });
     }
 
@@ -306,7 +338,7 @@ Deno.serve(async (req) => {
     // ---------- Cargar la agenda ----------
     const [{ data: citas, error }, { data: regs }, { data: locs }] = await Promise.all([
       sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar")
+        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
         .eq("business_id", B).eq("employee_id", E)
         .gte("fecha", fechaPanama(-DIAS_ATRAS)).lte("fecha", fechaPanama(DIAS_ADELANTE))
         .order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(400),
@@ -333,6 +365,10 @@ Deno.serve(async (req) => {
         cliente: c.cliente_nombre || "", telefono: c.cliente_telefono || "", servicio: c.servicio_nombre || "",
         estado: c.estado || "", sede: variasSedes ? (sedes[String(c.location_id)] || "") : "",
         precio: c.precio_es_consultar ? null : (Number(c.precio_total) || 0), pct: pctDe(c.service_id), doble: !!c.grupo_cita_id,
+        // Cortesía: la comisión igual sale del precio real (precio_total)
+        cortesia: c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null,
+        asistencia: !!c.asistencia_confirmada_en,
+        sinConfirmar: !c.asistencia_confirmada_en && !!c.recordatorio_enviado_en && (Date.now() - new Date(c.recordatorio_enviado_en).getTime()) >= 12 * 3600000,
       })),
       completadas: (regs || []).map(mapReg),
       servicios: (await serviciosDe()).map((x: any) => ({
