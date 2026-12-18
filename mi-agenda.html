@@ -121,6 +121,18 @@ button.act:disabled{opacity:.6}
 .sheet .acc button{flex:1;border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .sheet .acc button.pri{background:var(--purple);border-color:var(--purple);color:var(--onp)}
 .sheet .acc button:disabled{opacity:.45}
+/* Hoja de completar: precio, adicionales fuera del menú y total */
+.cp-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.cp-fila b{font-size:16px}
+.cp-ext{display:grid;grid-template-columns:1fr 92px 36px;gap:6px;margin-top:8px;align-items:center}
+.cp-ext .campo{padding:10px 11px}
+.cp-ext .quitar{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--soft);font-size:18px;line-height:1;cursor:pointer;font-family:inherit}
+.cp-add{margin-top:10px;width:100%;border:1.5px dashed var(--purple);background:transparent;color:var(--purple);border-radius:14px;padding:11px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer}
+.cp-add:disabled{opacity:.4;cursor:default}
+.cp-tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.cp-tot b{font-size:20px}
+.cp-tot small{display:block;font-size:12.5px;color:var(--soft);font-weight:600}
+.tag.ext{background:var(--bg);color:var(--soft);border:1px solid var(--line);margin-top:0;white-space:normal}
 .aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
 .aviso[hidden]{display:none}
 /* ===== Diseño: cabecera con logo, días con línea, tarjetas y tema rosa ===== */
@@ -265,6 +277,23 @@ body.rosa .dres{color:#b4566f}
       <input id="dTel" class="campo" type="tel" inputmode="tel" maxlength="20" placeholder="WhatsApp (opcional)" autocomplete="off" style="margin-top:8px">
       <div class="nota">Queda en la agenda del estudio como cita confirmada y sin abono.</div>
       <div class="acc"><button type="button" id="dCan">Cancelar</button><button type="button" class="pri" id="dOk">Guardar cita</button></div>
+    </div>
+  </div>
+  <div class="velo" id="veloC" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cpTit">
+      <h2 id="cpTit">Completar cita</h2>
+      <div class="sub" id="cpSub"></div>
+      <div class="cp-fila" id="cpBase"><span>Servicio</span><b id="cpBaseMonto"></b></div>
+      <div id="cpMontoBox" hidden>
+        <div class="l">¿Cuánto fue el servicio?</div>
+        <input id="cpMonto" class="campo" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </div>
+      <div class="l">Adicionales</div>
+      <div id="cpExtras"></div>
+      <button type="button" class="cp-add" id="cpAdd">+ Agregar adicional</button>
+      <div class="cp-tot"><div><small>Total</small><b id="cpTotal">$0.00</b></div><div style="text-align:right"><small id="cpPctTxt">Tu comisión</small><b id="cpCom">$0.00</b></div></div>
+      <div class="nota">Úsalo para lo que la clienta pidió durante la cita y no está en el menú (ej. decoración en 2 uñas).</div>
+      <div class="acc"><button type="button" id="cpCan">Cancelar</button><button type="button" class="pri" id="cpOk">Completar</button></div>
     </div>
   </div>
   <div class="aviso" id="aviso" hidden></div>
@@ -457,7 +486,7 @@ body.rosa .dres{color:#b4566f}
   var ERRORES = {
     cita_futura: 'Solo puedes completar citas de hoy o días anteriores.', cita_doble: 'Es una cita doble: pídele al estudio que la reprograme.',
     cita_por_confirmar: 'Esta cita aún tiene el abono por confirmar.', cita_pasada: 'Esa cita ya pasó.', cita_completada: 'Ya la marcaste como completada.',
-    hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.'
+    hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.', extras_invalidos: 'Revisa los adicionales: cada uno con detalle y monto.'
   };
   function llamar(obj) {
     var b = /^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }, k;
@@ -500,18 +529,14 @@ body.rosa .dres{color:#b4566f}
     var hoy = datos.hoy, r = REG[c.id], f = el('div', 'acciones'), b;
     if (r) {
       f.appendChild(el('span', 'tag hecha', '✓ Completada · tu comisión ' + money(r.comision)));
+      if (r.nota) f.appendChild(el('span', 'tag ext', r.nota));
       b = el('button', 'bcita sec', 'Deshacer'); b.type = 'button';
       b.addEventListener('click', function () { b.disabled = true; llamar({ accion: 'deshacer', cita: c.id }).then(function (j) { if (j && j.ok) cargar(); else { b.disabled = false; aviso(errorTxt(j)); } }); });
       f.appendChild(b); return f;
     }
     if (c.fecha <= hoy) {
       b = el('button', 'bcita', 'Completar'); b.type = 'button';
-      b.addEventListener('click', function () {
-        var obj = { accion: 'completar', cita: c.id };
-        if (c.precio == null) { var m = prompt('¿Cuánto fue el total del servicio?', ''); if (m === null) return; obj.monto = parseFloat(String(m).replace(',', '.')); if (isNaN(obj.monto)) { aviso('Escribe un monto válido'); return; } }
-        b.disabled = true;
-        llamar(obj).then(function (j) { if (j && j.ok) { aviso('¡Cita completada! +' + money(j.registro && j.registro.comision)); cargar(); } else { b.disabled = false; aviso(errorTxt(j)); } });
-      });
+      b.addEventListener('click', function () { abrirCompletar(c); });
       f.appendChild(b);
     }
     if (c.fecha >= hoy && !c.doble && c.estado === 'confirmada') {
@@ -521,6 +546,67 @@ body.rosa .dres{color:#b4566f}
     }
     return f.childNodes.length ? f : null;
   }
+
+  // ---- Hoja de completar (con adicionales fuera del menú) ----
+  var cp = null;
+  function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? NaN : Math.round(n * 100) / 100; }
+  function abrirCompletar(c) {
+    cp = { cita: c };
+    $('cpSub').textContent = (c.cliente || 'Cliente') + ' · ' + (c.servicio || 'Cita');
+    var consultar = c.precio == null;
+    $('cpBase').hidden = consultar; $('cpMontoBox').hidden = !consultar;
+    $('cpBaseMonto').textContent = money(c.precio); $('cpMonto').value = '';
+    $('cpPctTxt').textContent = 'Tu comisión' + (c.pct != null ? ' (' + c.pct + '%)' : '');
+    $('cpExtras').textContent = ''; $('cpOk').disabled = false;
+    totalCompletar();
+    $('veloC').hidden = false; document.body.style.overflow = 'hidden';
+    if (consultar) setTimeout(function () { $('cpMonto').focus(); }, 50);
+  }
+  function filaExtra() {
+    var box = $('cpExtras'); if (box.children.length >= 5) return;
+    var f = el('div', 'cp-ext'), d = el('input', 'campo'), m = el('input', 'campo'), q = el('button', 'quitar', '×');
+    d.type = 'text'; d.maxLength = 80; d.placeholder = 'Ej: Decoración en 2 uñas'; d.autocomplete = 'off'; d.className = 'campo cp-d';
+    m.type = 'text'; m.inputMode = 'decimal'; m.placeholder = '$0.00'; m.autocomplete = 'off'; m.className = 'campo cp-m';
+    q.type = 'button'; q.setAttribute('aria-label', 'Quitar adicional');
+    q.addEventListener('click', function () { f.remove(); totalCompletar(); });
+    m.addEventListener('input', totalCompletar);
+    f.appendChild(d); f.appendChild(m); f.appendChild(q); box.appendChild(f); totalCompletar(); d.focus();
+  }
+  function leerExtras() {
+    var out = [], malo = false;
+    [].forEach.call($('cpExtras').children, function (f) {
+      var d = f.querySelector('.cp-d').value.replace(/\s+/g, ' ').trim(), m = num(f.querySelector('.cp-m').value);
+      if (!d && !f.querySelector('.cp-m').value.trim()) return;           // fila vacía: se ignora
+      if (d.length < 2 || !(m > 0)) { malo = true; return; }
+      out.push({ detalle: d, monto: m });
+    });
+    return malo ? null : out;
+  }
+  function totalCompletar() {
+    if (!cp) return;
+    var base = cp.cita.precio == null ? num($('cpMonto').value) : Number(cp.cita.precio) || 0, ext = 0;
+    [].forEach.call($('cpExtras').children, function (f) { var m = num(f.querySelector('.cp-m').value); if (m > 0) ext += m; });
+    var tot = Math.round(((base > 0 ? base : 0) + ext) * 100) / 100, pct = Number(cp.cita.pct) || 0;
+    $('cpTotal').textContent = money(tot); $('cpCom').textContent = money(Math.round(tot * pct) / 100);
+    $('cpAdd').disabled = $('cpExtras').children.length >= 5;
+  }
+  function cerrarCompletar() { $('veloC').hidden = true; document.body.style.overflow = ''; cp = null; }
+  $('cpAdd').addEventListener('click', filaExtra);
+  $('cpMonto').addEventListener('input', totalCompletar);
+  $('cpCan').addEventListener('click', cerrarCompletar);
+  $('veloC').addEventListener('click', function (e) { if (e.target === $('veloC')) cerrarCompletar(); });
+  $('cpOk').addEventListener('click', function () {
+    if (!cp) return;
+    var obj = { accion: 'completar', cita: cp.cita.id }, extras = leerExtras();
+    if (cp.cita.precio == null) { obj.monto = num($('cpMonto').value); if (isNaN(obj.monto) || obj.monto < 0) { aviso('Escribe cuánto fue el servicio'); return; } }
+    if (!extras) { aviso('Cada adicional necesita detalle y monto'); return; }
+    if (extras.length) obj.extras = extras;
+    var ok = $('cpOk'); ok.disabled = true;
+    llamar(obj).then(function (j) {
+      if (j && j.ok) { cerrarCompletar(); aviso('¡Cita completada! +' + money(j.registro && j.registro.comision)); cargar(); }
+      else { ok.disabled = false; aviso(errorTxt(j)); }
+    });
+  });
 
   // ---- Hoja de reprogramar ----
   var rp = null;

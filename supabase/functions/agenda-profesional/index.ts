@@ -9,8 +9,11 @@
 // finanzas del negocio.
 //
 // Acciones de la profesional:
-//   { accion: "completar", cita, monto? }  → la marca como completada en SU registro (agenda_prof_registros) para
+//   { accion: "completar", cita, monto?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
 //                                             su indicador de ingresos. monto solo si el precio es "por confirmar".
+//                                             extras: [{ detalle, monto }] = adicionales fuera del menú que pidió la clienta
+//                                             durante la cita (ej. "Decoración en 2 uñas", 8). Se suman al total y
+//                                             a la comisión; el detalle queda en "nota".
 //   { accion: "deshacer", cita }           → quita esa marca.
 //   { accion: "disponibilidad", cita, fecha? } → días abiertos de los próximos 45 días y, con fecha, sus horas libres.
 //   { accion: "reprogramar", cita, fecha, hora } → mueve la cita (misma regla de horarios que el panel). Esta SÍ
@@ -35,7 +38,7 @@ const DIAS_ATRAS = 7;          // para ver la semana en curso completa
 const DIAS_REGISTRO = 62;      // lo completado que se suma en el indicador (semana y mes en curso)
 const DIAS_REPROGRAMAR = 45;   // hasta cuántos días adelante puede mover una cita
 const OCULTAS = ["cancelada", "cancelado", "rechazado"];
-const CAMPOS_REG = "appointment_id, fecha, monto_servicio, comision_pct, comision_monto";
+const CAMPOS_REG = "appointment_id, fecha, monto_servicio, comision_pct, comision_monto, nota";
 
 // ---- Horarios: misma regla que horarios.js (agenda pública y panel) ----
 // La hora de cierre es la última hora en que se recibe a un cliente, dure lo que dure el servicio.
@@ -70,7 +73,7 @@ const minutosAhoraPanama = () => {
   return aMin(p);
 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const mapReg = (r: any) => ({ cita: r.appointment_id, fecha: r.fecha, monto: Number(r.monto_servicio) || 0, pct: Number(r.comision_pct) || 0, comision: Number(r.comision_monto) || 0 });
+const mapReg = (r: any) => ({ cita: r.appointment_id, fecha: r.fecha, monto: Number(r.monto_servicio) || 0, pct: Number(r.comision_pct) || 0, comision: Number(r.comision_monto) || 0, nota: r.nota || "" });
 
 Deno.serve(async (req) => {
   const CORS = corsPara(req);
@@ -207,10 +210,22 @@ Deno.serve(async (req) => {
         if (!Number.isFinite(m) || m < 0 || m > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
         monto = m;
       }
+      // Adicionales fuera del menú (máx. 5): detalle 2–80 caracteres y monto mayor que 0
+      const crudos = Array.isArray(cuerpo?.extras) ? cuerpo.extras : [];
+      if (crudos.length > 5) return resp({ ok: false, error: "extras_invalidos" }, 400);
+      const extras: { detalle: string; monto: number }[] = [];
+      for (const x of crudos) {
+        const detalle = String(x?.detalle ?? "").replace(/\s+/g, " ").trim().slice(0, 80), m = r2(Number(x?.monto));
+        if (detalle.length < 2 || !Number.isFinite(m) || m <= 0 || m > 5000) return resp({ ok: false, error: "extras_invalidos" }, 400);
+        extras.push({ detalle, monto: m });
+      }
+      const totalExtras = r2(extras.reduce((t, x) => t + x.monto, 0));
+      const nota = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : null;
+      monto = r2(monto + totalExtras);
       const pct = pctDe(cita.service_id);
       const { data: reg, error } = await sb.from("agenda_prof_registros").upsert({
         business_id: B, employee_id: E, appointment_id: cita.id, fecha: cita.fecha, resultado: "atendida",
-        monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota: null,
+        monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota,
         actualizado_en: new Date().toISOString(),
       }, { onConflict: "appointment_id" }).select(CAMPOS_REG).single();
       if (error) { console.error("agenda-profesional completar", error); return resp({ ok: false, error: "no_disponible" }, 500); }
