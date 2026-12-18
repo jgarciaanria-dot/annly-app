@@ -208,6 +208,13 @@ function filaSaldoCertificado(cita) {
   return { emoji: "🎁", etiqueta: "SALDO RESTANTE DEL CERTIFICADO", valor: `$${Number(cita.certificado_saldo_restante).toFixed(2)}`, negrita: false };
 }
 
+// Cortesía parcial (1–99%): monto que no se le cobra a la clienta. 0 si no aplica.
+function cortesiaParcial(cita: any): number {
+  const pct = Number(cita.cortesia_pct);
+  if (!cita.es_cortesia || !(pct > 0 && pct < 100)) return 0;
+  return Math.round((Number(cita.precio_total) || 0) * pct) / 100;
+}
+
 // Certificado que el cliente validó al reservar pero que aún no se descontó (precio no fijo):
 // se aplica el día de la cita, cuando se confirma el precio final.
 function filaCertificadoPorAplicar(cita, audiencia) {
@@ -297,7 +304,10 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
     const abono = Number(cita.abono_monto) || 0;
     const certMontoCliente = Number(cita.certificado_monto) || 0;
     let notaAbono = null;
-    if (cita.precio_es_consultar) {
+    if (cita.es_cortesia && !(Number(cita.cortesia_pct) < 100)) {
+      // Cortesía total: la clienta no paga nada; no se muestran precios
+      filas.push({ emoji: "🎁", etiqueta: "CORTESÍA", valor: "Este servicio es una cortesía: no tienes nada que pagar" });
+    } else if (cita.precio_es_consultar) {
       filas.push({ emoji: "$", etiqueta: "PRECIO", valor: "Por confirmar" });
       { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
       if (certMontoCliente > 0 && tipo !== "cancelada") {
@@ -311,9 +321,11 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
       }
     } else {
       const precioServicio = Number(cita.precio_total) || 0;
-      const totalAntesDeAbono = Math.max(0, precioServicio - certMontoCliente);
+      const descCortesia = cortesiaParcial(cita);
+      const totalAntesDeAbono = Math.max(0, precioServicio - descCortesia - certMontoCliente);
       const porPagar = Math.max(0, totalAntesDeAbono - abono);
       filas.push({ emoji: "$", etiqueta: "PRECIO DEL SERVICIO", valor: `$${precioServicio.toFixed(2)}`, negrita: false });
+      if (descCortesia > 0) filas.push({ emoji: "🎁", etiqueta: `CORTESÍA ${Number(cita.cortesia_pct)}%`, valor: `-$${descCortesia.toFixed(2)}`, negrita: false });
       { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
       if (certMontoCliente > 0 && tipo !== "cancelada") {
         filas.push({ emoji: "🎁", etiqueta: "CERTIFICADO APLICADO", valor: `-$${certMontoCliente.toFixed(2)} (${cita.certificado_codigo || ""})`, negrita: false });
@@ -418,7 +430,10 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
     { emoji: "🕘", etiqueta: "HORA", valor: horaLegible, tachado }
   ];
   let notaAbonoDueno = null;
-  if (cita.precio_es_consultar) {
+  if (cita.es_cortesia && !(Number(cita.cortesia_pct) < 100)) {
+    // Cortesía total: no se cobra; la profesional recibe su comisión sobre el precio del servicio
+    filas.push({ emoji: "🎁", etiqueta: "CORTESÍA", valor: `No se cobra al cliente · comisión sobre $${(Number(cita.precio_total) || 0).toFixed(2)}`, negrita: false });
+  } else if (cita.precio_es_consultar) {
     filas.push({ emoji: "$", etiqueta: "PRECIO", valor: "Por confirmar" });
     { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
     if (certMontoDueno > 0 && tipo !== "cancelada") {
@@ -432,9 +447,11 @@ function armarCorreoCita(audiencia, tipo, cita, negocio, profesional, sucursal, 
     }
   } else {
     const precioServicioDueno = Number(cita.precio_total) || 0;
-    const totalAntesDeAbonoDueno = Math.max(0, precioServicioDueno - certMontoDueno);
+    const descCortesiaDueno = cortesiaParcial(cita);
+    const totalAntesDeAbonoDueno = Math.max(0, precioServicioDueno - descCortesiaDueno - certMontoDueno);
     const porPagarDueno = Math.max(0, totalAntesDeAbonoDueno - abonoDueno);
     filas.push({ emoji: "$", etiqueta: "PRECIO DEL SERVICIO", valor: `$${precioServicioDueno.toFixed(2)}`, negrita: false });
+    if (descCortesiaDueno > 0) filas.push({ emoji: "🎁", etiqueta: `CORTESÍA ${Number(cita.cortesia_pct)}%`, valor: `-$${descCortesiaDueno.toFixed(2)} · comisión sobre $${precioServicioDueno.toFixed(2)}`, negrita: false });
     { const pend = filaCertificadoPorAplicar(cita, audiencia); if (pend && tipo !== "cancelada") filas.push(pend); }
     if (certMontoDueno > 0 && tipo !== "cancelada") {
       filas.push({ emoji: "🎁", etiqueta: "CERTIFICADO APLICADO", valor: `-$${certMontoDueno.toFixed(2)} (${cita.certificado_codigo || ""})`, negrita: false });
