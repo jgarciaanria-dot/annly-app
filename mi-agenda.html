@@ -131,6 +131,11 @@ button.act:disabled{opacity:.6}
 .cp-add:disabled{opacity:.4;cursor:default}
 .cp-tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
 .cp-tot b{font-size:20px}
+.cp-gana{grid-column:1/-1;font-size:12.5px;font-weight:700;color:var(--green);margin:-2px 0 2px 4px}
+.cp-gana:empty{display:none}
+.cp-fila small{display:block;font-size:12.5px;font-weight:700;color:var(--green);text-align:right}
+#cpCom{display:inline-block;transition:transform .18s}
+#cpCom.pop{transform:scale(1.15);color:var(--green)}
 .cp-tot small{display:block;font-size:12.5px;color:var(--soft);font-weight:600}
 .tag.ext{background:var(--bg);color:var(--soft);border:1px solid var(--line);margin-top:0;white-space:normal}
 .aviso{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:30;max-width:92vw;text-align:center}
@@ -283,7 +288,7 @@ body.rosa .dres{color:#b4566f}
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cpTit">
       <h2 id="cpTit">Completar cita</h2>
       <div class="sub" id="cpSub"></div>
-      <div class="cp-fila" id="cpBase"><span>Servicio</span><b id="cpBaseMonto"></b></div>
+      <div class="cp-fila" id="cpBase"><span>Servicio</span><span><b id="cpBaseMonto"></b><small id="cpBaseGana"></small></span></div>
       <div id="cpMontoBox" hidden>
         <div class="l">¿Cuánto fue el servicio?</div>
         <input id="cpMonto" class="campo" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
@@ -570,7 +575,7 @@ body.rosa .dres{color:#b4566f}
     q.type = 'button'; q.setAttribute('aria-label', 'Quitar adicional');
     q.addEventListener('click', function () { f.remove(); totalCompletar(); });
     m.addEventListener('input', totalCompletar);
-    f.appendChild(d); f.appendChild(m); f.appendChild(q); box.appendChild(f); totalCompletar(); d.focus();
+    f.appendChild(d); f.appendChild(m); f.appendChild(q); f.appendChild(el('div', 'cp-gana')); box.appendChild(f); totalCompletar(); d.focus();
   }
   function leerExtras() {
     var out = [], malo = false;
@@ -584,10 +589,18 @@ body.rosa .dres{color:#b4566f}
   }
   function totalCompletar() {
     if (!cp) return;
-    var base = cp.cita.precio == null ? num($('cpMonto').value) : Number(cp.cita.precio) || 0, ext = 0;
-    [].forEach.call($('cpExtras').children, function (f) { var m = num(f.querySelector('.cp-m').value); if (m > 0) ext += m; });
-    var tot = Math.round(((base > 0 ? base : 0) + ext) * 100) / 100, pct = Number(cp.cita.pct) || 0;
-    $('cpTotal').textContent = money(tot); $('cpCom').textContent = money(Math.round(tot * pct) / 100);
+    var base = cp.cita.precio == null ? num($('cpMonto').value) : Number(cp.cita.precio) || 0, ext = 0, pct = Number(cp.cita.pct) || 0;
+    function parte(n) { return Math.round(n * pct) / 100; }
+    $('cpBaseGana').textContent = base > 0 && pct ? 'Tu comisión ' + money(parte(base)) : '';
+    // Cada adicional muestra al instante cuánto le suma a su comisión
+    [].forEach.call($('cpExtras').children, function (f) {
+      var m = num(f.querySelector('.cp-m').value);
+      if (m > 0) ext += m;
+      f.querySelector('.cp-gana').textContent = m > 0 && pct ? '+' + money(parte(m)) + ' a tu comisión' : '';
+    });
+    var tot = Math.round(((base > 0 ? base : 0) + ext) * 100) / 100, com = money(parte(tot)), cc = $('cpCom');
+    $('cpTotal').textContent = money(tot);
+    if (cc.textContent !== com) { cc.textContent = com; cc.classList.remove('pop'); void cc.offsetWidth; cc.classList.add('pop'); clearTimeout(cc._t); cc._t = setTimeout(function () { cc.classList.remove('pop'); }, 220); }
     $('cpAdd').disabled = $('cpExtras').children.length >= 5;
   }
   function cerrarCompletar() { $('veloC').hidden = true; document.body.style.overflow = ''; cp = null; }
