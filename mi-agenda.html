@@ -211,6 +211,14 @@ body.rosa .dres{color:#b4566f}
   button.act#refrescar .ic{width:19px;height:19px;margin:0}
   .cab h1{font-size:23px}
 }
+/* Botón Completar: verde (hecho / suma a su quincena), con check, para que destaque en la tarjeta */
+body .bcita.comp,body .sheet .acc button.pri.comp{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;color:#fff;
+  background:linear-gradient(135deg,#1f9d5c,#16a34a 55%,#22c55e);box-shadow:0 6px 16px -6px rgba(22,163,74,.75),inset 0 1px 0 rgba(255,255,255,.25)}
+body .bcita.comp{padding:9px 18px;font-size:14px;font-weight:800;letter-spacing:.01em}
+body .bcita.comp svg,.sheet .acc button.comp svg{width:17px;height:17px;flex:none}
+body .bcita.comp:active,body .sheet .acc button.pri.comp:active{transform:scale(.97)}
+body .sheet .acc button.pri.comp:disabled{opacity:.55}
+body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
 </style>
 </head>
 <body>
@@ -298,7 +306,7 @@ body.rosa .dres{color:#b4566f}
       <button type="button" class="cp-add" id="cpAdd">+ Agregar adicional</button>
       <div class="cp-tot"><div><small>Total</small><b id="cpTotal">$0.00</b></div><div style="text-align:right"><small id="cpPctTxt">Tu comisión</small><b id="cpCom">$0.00</b></div></div>
       <div class="nota">Úsalo para lo que la clienta pidió durante la cita y no está en el menú (ej. decoración en 2 uñas).</div>
-      <div class="acc"><button type="button" id="cpCan">Cancelar</button><button type="button" class="pri" id="cpOk">Completar</button></div>
+      <div class="acc"><button type="button" id="cpCan">Cancelar</button><button type="button" class="pri comp" id="cpOk"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="rgba(255,255,255,.22)"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Completar</button></div>
     </div>
   </div>
   <div class="aviso" id="aviso" hidden></div>
@@ -540,7 +548,8 @@ body.rosa .dres{color:#b4566f}
       f.appendChild(b); return f;
     }
     if (c.fecha <= hoy) {
-      b = el('button', 'bcita', 'Completar'); b.type = 'button';
+      b = el('button', 'bcita comp'); b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="rgba(255,255,255,.22)"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Completar';
       b.addEventListener('click', function () { abrirCompletar(c); });
       f.appendChild(b);
     }
