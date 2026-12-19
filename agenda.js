@@ -454,7 +454,7 @@ window.AnnlyReady.then(() => {
     // La franja de marcas (L'Oréal, Truss, etc.) es contenido específico
     // de Vicelly — solo se muestra para ese negocio hasta que tengamos
     // un sistema de "marcas propias" configurable por negocio.
-    if (b.slug === 'vicelly') {
+    if (b.slug === 'vicelly' || b.slug === 'vicelly-sanchez-studio-hair') {
       document.getElementById('marcas-strip').style.display = 'block';
     }
   }
