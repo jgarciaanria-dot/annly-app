@@ -351,6 +351,8 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     var r = document.documentElement.style, c1 = hexRgb(m.color), c2 = hexRgb(m.color2), base = c1 || c2;
     if (base) {
       var oscuro = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches, acc = c2 || c1, i = 0;
+      // Si el secundario es muy claro (ej. dorado) y el principal es oscuro, los botones usan el principal: se ve la marca y no un café apagado
+      if (c1 && c2 && lum(c2) > .35 && lum(c1) < .2) acc = c1;
       // Marca neutra (negro, gris, beige): la agenda usa un tema rosa suave en vez de grises
       var sat = function (c) { var mx = Math.max.apply(null, c), mn = Math.min.apply(null, c); return mx ? (mx - mn) / mx : 0; };
       var neutra = [c1, c2].filter(Boolean).every(function (c) { return sat(c) < .18; });
