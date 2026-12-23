@@ -20,8 +20,9 @@
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
 //   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
-//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, nombre, telefono? }
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, horaFin?, nombre, telefono? }
 //                                             pasada = ya la atendió (hoy o hasta 7 días atrás): queda completada.
+//                                             horaFin (solo pasada) = cuándo terminó: la duración es la real.
 //                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
 // "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
 //
@@ -287,7 +288,7 @@ Deno.serve(async (req) => {
       const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
       const origen = cuerpo?.origen === "llamada" ? "llamada" : (cuerpo?.origen === "pasada" ? "pasada" : "sin_cita");
       if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
-      let fecha: string, hora: string;
+      let fecha: string, hora: string, durReal = 0;
       if (origen === "pasada") {
         // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
         fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
@@ -295,6 +296,13 @@ Deno.serve(async (req) => {
         const hm = aMin(hora);
         if (hm < 5 * 60 || hm > 23 * 60 + 30 || (fecha === hoy && hm > minutosAhoraPanama())) return resp({ ok: false, error: "hora_invalida" }, 400);
         hora = aKey(hm);
+        // Hora en que terminó (opcional): la duración guardada es la real, no la del servicio
+        const hf = String(cuerpo?.horaFin || "");
+        if (/^\d{1,2}:\d{2}$/.test(hf)) {
+          const fm = aMin(hf);
+          if (fm <= hm || fm - hm > 12 * 60 || (fecha === hoy && fm > minutosAhoraPanama() + 5)) return resp({ ok: false, error: "hora_invalida" }, 400);
+          durReal = fm - hm;
+        }
       } else if (origen === "sin_cita" && cuerpo?.ahora) {
         // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
         const m = Math.floor(minutosAhoraPanama() / 5) * 5;
@@ -314,7 +322,7 @@ Deno.serve(async (req) => {
         cliente_nombre: nombre, cliente_telefono: telefono || null, cliente_correo: null, nota,
         servicio_nombre: svc.nombre, categoria: svc.categoria || null,
         precio_total: armado.precio, precio_final: armado.precio, precio_es_consultar: armado.consultar,
-        fecha, hora, duracion_min: armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
+        fecha, hora, duracion_min: durReal || armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
         estado: "confirmada", cita_id_externo: "directa-" + Date.now(),
       });
       if (error) {
