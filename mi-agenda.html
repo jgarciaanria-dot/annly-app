@@ -724,7 +724,7 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     });
   }
   function resumenDir(recargarHoras) {
-    var a = armarDir(); $('dRes').textContent = a ? ((a.precio != null ? money(a.precio) : 'Precio por confirmar') + ' · ' + durTxt(a.dur)) : '';
+    var a = armarDir(); $('dRes').textContent = a ? ((a.precio != null ? money(a.precio) : 'Precio por confirmar') + (dir && dir.origen === 'pasada' ? '' : ' · ' + durTxt(a.dur))) : '';
     if (recargarHoras && dir.fecha) elegirDiaDir(dir.fecha);
   }
   function chipsOn(id, v) { [].forEach.call($(id).children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
