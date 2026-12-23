@@ -114,7 +114,7 @@ body.modo-oscuro .card-icon{
 .card-desc{font-size:10.5px;color:#666;line-height:1.4;flex:1;margin-bottom:5px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;}
 .card-sep{height:0.5px;background:linear-gradient(to right,#EAF0EA,transparent);margin-bottom:6px;}
 .card-footer{display:flex;align-items:center;justify-content:space-between;}
-.card-price{font-family:var(--font-heading);font-size:15px;font-weight:700;color:var(--gold-dark);transition:color .2s;}
+.card-price{font-family:var(--font-heading);font-size:15px;font-weight:700;color:var(--gold-dark-txt,var(--gold-dark));transition:color .2s;}
 .card:hover .card-price{color:var(--gold);}
 .card-dur{font-size:11px;color:#bbb;}
 .card-arrow{position:absolute;bottom:8px;right:8px;width:19px;height:19px;border-radius:50%;background:var(--charcoal);display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.3) rotate(-45deg);transition:opacity .2s,transform .25s cubic-bezier(.34,1.4,.64,1);}
@@ -132,12 +132,12 @@ body.modo-oscuro .card-icon{
 .eval-card::before{content:'';position:absolute;top:-35px;right:-15px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(var(--gold-dark-rgb),0.15) 0%,transparent 70%);pointer-events:none;}
 .eval-card:hover{transform:scale(1.01);border-color:rgba(var(--gold-dark-rgb),0.6);}
 .eval-icon{width:38px;height:38px;border-radius:50%;border:1px solid rgba(var(--gold-dark-rgb),0.5);background:rgba(var(--gold-dark-rgb),0.1);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-.eval-icon i{font-size:17px;color:var(--gold-dark);}
+.eval-icon i{font-size:17px;color:var(--gold-dark-txt,var(--gold-dark));}
 .eval-name{font-family:var(--font-heading);font-size:18px;font-weight:700;color:#1a1816;margin-bottom:2px;}
 .eval-sub{font-size:11px;color:rgba(30,26,22,0.6);line-height:1.4;}
 .eval-right{margin-left:auto;text-align:right;flex-shrink:0;}
-.eval-price{font-family:var(--font-heading);font-size:19px;font-weight:700;color:var(--gold-dark);}
-.eval-badge{font-size:10px;color:var(--gold-dark);letter-spacing:.05em;opacity:.85;}
+.eval-price{font-family:var(--font-heading);font-size:19px;font-weight:700;color:var(--gold-dark-txt,var(--gold-dark));}
+.eval-badge{font-size:10px;color:var(--gold-dark-txt,var(--gold-dark));letter-spacing:.05em;opacity:.85;}
 
 .ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-end;justify-content:center;}
 .ov.open{display:flex;}
@@ -172,7 +172,7 @@ body.modo-oscuro .card-icon{
 .note-box{background:#F5F8F5;border:0.5px solid #D4E4D4;border-radius:var(--radius);padding:.75rem;margin-bottom:1rem;display:flex;align-items:flex-start;gap:7px;font-size:12px;color:#3a5a3a;line-height:1.55;}
 .note-box i{font-size:14px;color:#3a7a3a;flex-shrink:0;margin-top:1px;}
 .note-box-warn{background:#FBF8F1;border:0.5px solid #E8DFC8;border-radius:var(--radius);padding:.75rem;margin-bottom:1rem;display:flex;align-items:flex-start;gap:7px;font-size:12px;color:#9A7F4A;line-height:1.55;}
-.note-box-warn i{font-size:14px;color:var(--gold-dark);flex-shrink:0;margin-top:1px;}
+.note-box-warn i{font-size:14px;color:var(--gold-dark-txt,var(--gold-dark));flex-shrink:0;margin-top:1px;}
 
 .btn-main{width:100%;padding:13px;background:linear-gradient(135deg,var(--gold),var(--gold-mix,var(--gold)));box-shadow:0 12px 22px -12px rgba(var(--gold-rgb),.6);color:var(--on-gold,var(--forest));border:none;border-radius:var(--radius);font-family:var(--font-heading);font-size:16px;font-weight:600;cursor:pointer;letter-spacing:.03em;transition:opacity .15s,transform .15s;}
 .btn-main:hover{opacity:.9;}.btn-main:active{transform:scale(.98);}.btn-main:disabled{opacity:.3;cursor:default;}
@@ -192,7 +192,7 @@ body.modo-oscuro .card-icon{
 .cdn{text-align:center;font-size:10px;color:#bbb;padding:4px 0;letter-spacing:.04em;}
 .cdn.dom{color:#f0a0a0;}
 .cd{text-align:center;font-size:12px;padding:8px 2px;border-radius:8px;cursor:pointer;transition:background .12s,color .12s;color:#333;}
-.cd:hover:not(.emp):not(.pst):not(.dom){background:#f5f0e8;color:var(--gold-dark);}
+.cd:hover:not(.emp):not(.pst):not(.dom){background:#f5f0e8;color:var(--gold-dark-txt,var(--gold-dark));}
 .cd.sel{background:var(--gold);color:var(--on-gold,white);font-weight:600;}
 .cd.hoy{font-weight:700;color:var(--forest);}
 .cd.hoy.sel{color:var(--on-gold,white);}
@@ -201,7 +201,7 @@ body.modo-oscuro .card-icon{
 .cd.bloq{color:#ccc;cursor:default;text-decoration:line-through;position:relative;}
 .time-g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:.875rem;}
 .ts{border:0.5px solid #E5D8B8;border-radius:8px;padding:9px 3px;text-align:center;font-size:12px;cursor:pointer;transition:all .15s;position:relative;}
-.ts:hover:not(.tkn){border-color:var(--gold);color:var(--gold-dark);}
+.ts:hover:not(.tkn){border-color:var(--gold);color:var(--gold-dark-txt,var(--gold-dark));}
 .ts.sel{border:1.5px solid #C9A96E;color:#7A5C28;font-weight:600;background:#FBF7EF;}
 .ts.sel::after{content:'';position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:#C9A96E;}
 .ts.tkn{opacity:.25;cursor:default;}
@@ -427,6 +427,6 @@ body.fuente-elegante .card-desc{flex:0 0 auto;max-height:1.45em;}
 .ft-txt .ft-cerrado{color:var(--footer-text-faint);}
 .ft-linea{height:.5px;background:rgba(var(--gold-rgb),.15);margin-bottom:.75rem;}
 .ft-copy{font-size:10px;color:var(--footer-text-faint);padding:0 60px 1.25rem 0;text-align:left;}
-body.fuente-elegante .ft-tagline{font-family:var(--font-heading);font-size:clamp(17px,5.2vw,20px);font-style:italic;font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--gold-dark);margin-bottom:1rem;}
+body.fuente-elegante .ft-tagline{font-family:var(--font-heading);font-size:clamp(17px,5.2vw,20px);font-style:italic;font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--gold-dark-txt,var(--gold-dark));margin-bottom:1rem;}
 body.fuente-elegante .ft-tit{font-family:var(--font-heading);font-size:17px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--footer-label);}
 body.fuente-elegante .ft-txt{font-size:13px;}

@@ -355,7 +355,13 @@ window.AnnlyReady.then(() => {
       document.documentElement.style.setProperty('--gold-dark', b.color_secundario);
       const rgbDark = hexToRgb(b.color_secundario);
       if (rgbDark) document.documentElement.style.setProperty('--gold-dark-rgb', rgbDark);
-      if (rHex(b.color_secundario)) document.documentElement.style.setProperty('--on-gold-dark', rLum(b.color_secundario) > .30 ? '#201B2B' : '#FFFFFF');
+      if (rHex(b.color_secundario)) {
+        document.documentElement.style.setProperty('--on-gold-dark', rLum(b.color_secundario) > .30 ? '#201B2B' : '#FFFFFF');
+        // Texto (precios, etiquetas) sobre fondo claro: si el secundario es muy claro, se oscurece hasta leerse bien (contraste 4.5:1)
+        let txt = b.color_secundario;
+        for (let i = 0; i < 12 && 1.05 / (rLum(txt) + .05) < 4.5; i++) txt = rMix(txt, '#000000', .1);
+        document.documentElement.style.setProperty('--gold-dark-txt', txt);
+      }
     }
     const h1 = document.getElementById('hdr-nombre');
     if (h1 && b.nombre) h1.textContent = b.nombre.toUpperCase();
