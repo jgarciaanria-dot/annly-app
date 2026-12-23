@@ -278,7 +278,9 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
         <div class="dias" id="dDiasP"></div>
         <div class="hp2"><div><div class="l">Empezó</div><input id="dHoraP" class="campo" type="time" value="10:00" step="300"></div>
         <div><div class="l">Terminó</div><input id="dHoraFP" class="campo" type="time" value="11:00" step="300"></div></div>
-        <div class="ayuda-p">Queda completada y suma a tu quincena.</div>
+        <div class="l">Precio final cobrado</div>
+        <input id="dPrecioP" class="campo" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+        <div class="ayuda-p">Lo que realmente pagó la clienta. Queda completada y tu comisión sale de este monto.</div>
       </div>
       <div id="dAgenda" hidden>
         <div class="l">Día</div>
@@ -726,6 +728,7 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   }
   function resumenDir(recargarHoras) {
     var a = armarDir(); $('dRes').textContent = a ? ((a.precio != null ? money(a.precio) : 'Precio por confirmar') + (dir && dir.origen === 'pasada' ? '' : ' · ' + durTxt(a.dur))) : '';
+    var pp = $('dPrecioP'); if (pp && !pp.dataset.editado) pp.value = a && a.precio != null ? a.precio.toFixed(2) : '';
     if (recargarHoras && dir.fecha) elegirDiaDir(dir.fecha);
   }
   function chipsOn(id, v) { [].forEach.call($(id).children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
@@ -788,7 +791,7 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
       var g = grupos[x.categoria || 'Servicios']; if (!g) { g = grupos[x.categoria || 'Servicios'] = document.createElement('optgroup'); g.label = x.categoria || 'Servicios'; sel.appendChild(g); }
       var o = document.createElement('option'); o.value = x.id; o.textContent = x.nombre + (x.precio != null ? ' · ' + money(x.precio) : ''); g.appendChild(o);
     });
-    $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = ''; $('dDiasP').textContent = ''; $('dHoraP').value = '10:00'; $('dHoraFP').value = '11:00';
+    $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = ''; $('dDiasP').textContent = ''; $('dHoraP').value = '10:00'; $('dHoraFP').value = '11:00'; $('dPrecioP').value = ''; delete $('dPrecioP').dataset.editado;
     chipsOn('dOrigen', 'sin_cita'); chipsOn('dModo', 'ahora');
     $('dModo').children[0].textContent = 'Ahora (' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ')';
     pintarAdicDir(); resumenDir(false); modoAgendaDir();
@@ -799,8 +802,9 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   $('dCan').addEventListener('click', cerrarDirecta);
   $('veloD').addEventListener('click', function (e) { if (e.target === $('veloD')) cerrarDirecta(); });
   $('dSvc').addEventListener('change', function () { dir.adic = []; dir.hora = null; pintarAdicDir(); resumenDir(false); if (!$('dAgenda').hidden) { $('dDias').textContent = ''; cargarDiasDir(); } });
-  $('dOrigen').addEventListener('click', function (e) { var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return; dir.origen = v; chipsOn('dOrigen', v); modoAgendaDir(); });
+  $('dOrigen').addEventListener('click', function (e) { var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return; dir.origen = v; chipsOn('dOrigen', v); modoAgendaDir(); resumenDir(false); });
   $('dModo').addEventListener('click', function (e) { var v = e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return; dir.modo = v; chipsOn('dModo', v); modoAgendaDir(); });
+  $('dPrecioP').addEventListener('input', function () { this.dataset.editado = '1'; });
   $('dOk').addEventListener('click', function () {
     if (!dir) return;
     var nom = $('dNom').value.trim(); if (!nom) { aviso('Escribe el nombre de la clienta'); $('dNom').focus(); return; }
@@ -810,10 +814,12 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
       var hi = $('dHoraP').value.slice(0, 5), hf = $('dHoraFP').value.slice(0, 5);
       if (!/^\d{1,2}:\d{2}$/.test(hi) || !/^\d{1,2}:\d{2}$/.test(hf)) { aviso('Escribe a qué hora empezó y terminó'); return; }
       if (hf <= hi) { aviso('La hora en que terminó debe ser después de la que empezó'); return; }
-      dir.fecha = dir.fechaP; dir.hora = hi; dir.horaFin = hf;
+      var pf = Number(String($('dPrecioP').value).replace(',', '.'));
+      if ($('dPrecioP').value === '' || !isFinite(pf) || pf < 0 || pf > 10000) { aviso('Escribe el precio final que pagó'); $('dPrecioP').focus(); return; }
+      dir.fecha = dir.fechaP; dir.hora = hi; dir.horaFin = hf; dir.precioFinal = Math.round(pf * 100) / 100;
     } else if (!ahora && (!dir.fecha || !dir.hora)) { aviso('Elige el día y la hora'); return; }
     var ok = $('dOk'); ok.disabled = true;
-    llamar({ accion: 'crear_directa', servicio: $('dSvc').value, adicionales: dir.adic, origen: dir.origen, ahora: ahora, fecha: dir.fecha, hora: dir.hora, horaFin: pasada ? dir.horaFin : null, nombre: nom, telefono: $('dTel').value })
+    llamar({ accion: 'crear_directa', servicio: $('dSvc').value, adicionales: dir.adic, origen: dir.origen, ahora: ahora, fecha: dir.fecha, hora: dir.hora, horaFin: pasada ? dir.horaFin : null, precioFinal: pasada ? dir.precioFinal : null, nombre: nom, telefono: $('dTel').value })
       .then(function (j) {
         ok.disabled = false;
         if (j && j.ok) { cerrarDirecta(); aviso(pasada ? 'Cita registrada y completada' : 'Cita registrada'); ref = j.cita.fecha; if (modo !== 'dia') modo = 'dia'; cargar(); }

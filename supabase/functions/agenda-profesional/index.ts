@@ -20,9 +20,10 @@
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
 //   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
-//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, horaFin?, nombre, telefono? }
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, horaFin?, precioFinal?, nombre, telefono? }
 //                                             pasada = ya la atendió (hoy o hasta 7 días atrás): queda completada.
 //                                             horaFin (solo pasada) = cuándo terminó: la duración es la real.
+//                                             precioFinal (solo pasada) = lo que pagó de verdad: total y comisión salen de ahí.
 //                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
 // "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
 //
@@ -288,7 +289,7 @@ Deno.serve(async (req) => {
       const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
       const origen = cuerpo?.origen === "llamada" ? "llamada" : (cuerpo?.origen === "pasada" ? "pasada" : "sin_cita");
       if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
-      let fecha: string, hora: string, durReal = 0;
+      let fecha: string, hora: string, durReal = 0, precioReal: number | null = null;
       if (origen === "pasada") {
         // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
         fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
@@ -302,6 +303,12 @@ Deno.serve(async (req) => {
           const fm = aMin(hf);
           if (fm <= hm || fm - hm > 12 * 60 || (fecha === hoy && fm > minutosAhoraPanama() + 5)) return resp({ ok: false, error: "hora_invalida" }, 400);
           durReal = fm - hm;
+        }
+        // Precio final cobrado (opcional): puede ser distinto al del servicio; la comisión sale de aquí
+        if (cuerpo?.precioFinal !== null && cuerpo?.precioFinal !== undefined && cuerpo?.precioFinal !== "") {
+          const pf = r2(Number(cuerpo.precioFinal));
+          if (!Number.isFinite(pf) || pf < 0 || pf > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
+          precioReal = pf;
         }
       } else if (origen === "sin_cita" && cuerpo?.ahora) {
         // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
@@ -321,7 +328,8 @@ Deno.serve(async (req) => {
         id, business_id: B, employee_id: E, service_id: svc.id,
         cliente_nombre: nombre, cliente_telefono: telefono || null, cliente_correo: null, nota,
         servicio_nombre: svc.nombre, categoria: svc.categoria || null,
-        precio_total: armado.precio, precio_final: armado.precio, precio_es_consultar: armado.consultar,
+        precio_total: precioReal !== null && armado.consultar ? precioReal : armado.precio, precio_final: precioReal ?? armado.precio,
+        precio_es_consultar: precioReal !== null ? false : armado.consultar,
         fecha, hora, duracion_min: durReal || armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
         estado: "confirmada", cita_id_externo: "directa-" + Date.now(),
       });
@@ -331,10 +339,11 @@ Deno.serve(async (req) => {
       }
       // Si ya la atendió, queda completada de una vez en su registro (suma a su indicador)
       if (origen === "pasada") {
-        const pct = pctDe(svc.id);
+        const pct = pctDe(svc.id), cobrado = precioReal ?? armado.precio;
         await sb.from("agenda_prof_registros").upsert({
           business_id: B, employee_id: E, appointment_id: id, fecha, resultado: "atendida",
-          monto_servicio: armado.precio, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(armado.precio * pct / 100), nota: null,
+          monto_servicio: cobrado, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(cobrado * pct / 100),
+          nota: precioReal !== null && !armado.consultar && precioReal !== armado.precio ? "Precio final $" + precioReal.toFixed(2) + " (servicio $" + armado.precio.toFixed(2) + ")" : null,
           actualizado_en: new Date().toISOString(),
         }, { onConflict: "appointment_id" });
       }
