@@ -43,7 +43,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const ORIGENES = new Set(["https://annly.app", "https://www.annly.app", "https://dev.annly.app"]);
 const DIAS_ADELANTE = 60;
-const DIAS_ATRAS = 7;          // para ver la semana en curso completa
+const DIAS_ATRAS = 15;         // para ver, completar o corregir las citas de toda la quincena
+const DIAS_PASADA = 7;         // hasta cuántos días atrás puede registrar una cita que ya atendió
 const DIAS_REGISTRO = 62;      // lo completado que se suma en el indicador (semana y mes en curso)
 const DIAS_REPROGRAMAR = 45;   // hasta cuántos días adelante puede mover una cita
 const OCULTAS = ["cancelada", "cancelado", "rechazado"];
@@ -373,7 +374,7 @@ Deno.serve(async (req) => {
       if (origen === "pasada") {
         // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
         fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
-        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_ATRAS) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_PASADA) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
         const hm = aMin(hora);
         if (hm < 5 * 60 || hm > 23 * 60 + 30 || (fecha === hoy && hm > minutosAhoraPanama())) return resp({ ok: false, error: "hora_invalida" }, 400);
         hora = aKey(hm);

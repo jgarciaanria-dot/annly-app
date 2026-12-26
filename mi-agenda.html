@@ -444,7 +444,7 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     document.getElementById('vMes').className = modo === 'mes' ? 'on' : '';
     REG = {}; (d.completadas || []).forEach(function (r) { REG[r.cita] = r; });
     pintarIndicador(d);
-    MIN = suma(d.hoy, -7); MAX = suma(d.hoy, 60);
+    MIN = suma(d.hoy, -15); MAX = suma(d.hoy, 60);
     if (!ref) ref = d.hoy;
     var por = {}; d.citas.forEach(function (c) { (por[c.fecha] = por[c.fecha] || []).push(c); });
     var n = el('div', 'nav'), ctr = el('div', 'ctr'), irHoy = null;
