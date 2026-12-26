@@ -509,7 +509,8 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     }
   }
   // =================== Solo para la profesional: completar, indicador de ingresos y reprogramar ===================
-  // "Completar" se guarda en su registro propio (no cambia la cita ni las finanzas del negocio).
+  // "Completar" se guarda en su registro y, si algo cambió (servicio, adicionales o precio), también en la cita real:
+  // el negocio la ve en su panel y Finanzas usa ese precio. El cobro lo registra el negocio.
   // "Reprogramar" sí mueve la cita real, con las mismas reglas de horario del panel; no se puede cancelar desde aquí.
   var REG = {};
   function $(id) { return document.getElementById(id); }
@@ -520,7 +521,7 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     cita_futura: 'Solo puedes completar citas de hoy o días anteriores.', cita_doble: 'Es una cita doble: pídele al estudio que la reprograme.',
     cita_por_confirmar: 'Esta cita aún tiene el abono por confirmar.', cita_pasada: 'Esa cita ya pasó.', cita_completada: 'Ya la marcaste como completada.',
     hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.', extras_invalidos: 'Revisa los adicionales: cada uno con detalle y monto.',
-    servicio_invalido: 'Ese servicio ya no está disponible. Elige otro.', cambio_no_permitido: 'Esta cita no se puede cambiar desde aquí: avísale al estudio.'
+    cita_cobrada: 'El estudio ya registró el cobro de esta cita. Pídele que lo ajuste desde el panel.', servicio_invalido: 'Ese servicio ya no está disponible. Elige otro.', cambio_no_permitido: 'Esta cita no se puede cambiar desde aquí: avísale al estudio.'
   };
   function llamar(obj) {
     var b = /^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }, k;
