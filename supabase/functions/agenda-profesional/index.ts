@@ -9,21 +9,30 @@
 // finanzas del negocio.
 //
 // Acciones de la profesional:
-//   { accion: "completar", cita, monto?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
+//   { accion: "completar", cita, monto?, cambio?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
 //                                             su indicador de ingresos. monto solo si el precio es "por confirmar".
 //                                             extras: [{ detalle, monto }] = adicionales fuera del menú que pidió la clienta
 //                                             durante la cita (ej. "Decoración en 2 uñas", 8). Se suman al total y
 //                                             a la comisión; el detalle queda en "nota".
-//   { accion: "deshacer", cita }           → quita esa marca.
+//                                             cambio: { servicio, adicionales } = lo que se hizo de verdad, si fue distinto a lo
+//                                             reservado; monto pasa a ser el precio final del servicio y la comisión usa el % del
+//                                             servicio realizado. En "nota" queda lo reservado y lo que se hizo.
+//                                             Si algo cambió (cambio, extras o monto), la cita REAL se actualiza: servicio, precio
+//                                             y detalle (ajuste_detalle). Así el panel la cobra bien y Finanzas sale con ese precio.
+//                                             Lo reservado se guarda en "reservado" para poder deshacer.
+//   { accion: "deshacer", cita }           → quita esa marca y devuelve la cita a lo reservado (si el negocio aún no la cobró).
 //   { accion: "disponibilidad", cita, fecha? } → días abiertos de los próximos 45 días y, con fecha, sus horas libres.
 //   { accion: "reprogramar", cita, fecha, hora } → mueve la cita (misma regla de horarios que el panel). Esta SÍ
 //                                             cambia la cita real: el negocio la ve y el cliente recibe el correo de
 //                                             "cita reprogramada" (webhook de appointments). No puede cancelar.
 //   { accion: "horas_directa", servicio, adicionales, fecha? } → días/horas libres para una cita directa.
-//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, nombre, telefono? }
+//   { accion: "crear_directa", servicio, adicionales, origen: sin_cita|llamada|pasada, ahora?, fecha?, hora?, horaFin?, precioFinal?, nombre, telefono? }
 //                                             pasada = ya la atendió (hoy o hasta 7 días atrás): queda completada.
+//                                             horaFin (solo pasada) = cuándo terminó: la duración es la real.
+//                                             precioFinal (solo pasada) = lo que pagó de verdad: total y comisión salen de ahí.
 //                                             → crea una cita REAL confirmada y sin abono (la ve el negocio y entra a Finanzas).
-// "completar"/"deshacer" NO tocan appointments ni Finanzas: el panel del negocio no se entera.
+// El cobro (medio de pago) lo sigue registrando el negocio en su panel: "completar" aquí no marca completada_en.
+// Si el negocio ya la cobró, no se puede cambiar desde aquí.
 //
 // "Verify JWT" APAGADO (el visitante no tiene sesión; el token hace de llave).
 // Deploy: supabase functions deploy agenda-profesional --no-verify-jwt
@@ -34,7 +43,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const ORIGENES = new Set(["https://annly.app", "https://www.annly.app", "https://dev.annly.app"]);
 const DIAS_ADELANTE = 60;
-const DIAS_ATRAS = 7;          // para ver la semana en curso completa
+const DIAS_ATRAS = 15;         // para ver, completar o corregir las citas de toda la quincena
+const DIAS_PASADA = 7;         // hasta cuántos días atrás puede registrar una cita que ya atendió
 const DIAS_REGISTRO = 62;      // lo completado que se suma en el indicador (semana y mes en curso)
 const DIAS_REPROGRAMAR = 45;   // hasta cuántos días adelante puede mover una cita
 const OCULTAS = ["cancelada", "cancelado", "rechazado"];
@@ -118,7 +128,7 @@ Deno.serve(async (req) => {
     const leerCita = async (id: unknown) => {
       if (!esUuid(id)) return null;
       const { data } = await sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, estado, service_id, location_id, grupo_cita_id, precio_total, precio_es_consultar")
+        .select("id, fecha, hora, duracion_min, estado, service_id, location_id, grupo_cita_id, precio_total, precio_es_consultar, servicio_nombre, categoria, precio_final, descuento_cupon, descuento_cupon_monto, ajuste_detalle, completada_en, nota, es_cortesia")
         .eq("id", id as string).eq("business_id", B).eq("employee_id", E).maybeSingle();
       return data;
     };
@@ -199,16 +209,56 @@ Deno.serve(async (req) => {
       };
     };
 
-    // ---------- Marcar una cita como completada (solo su registro) ----------
+    const nombresAdic = (grupos: any, elegidos: unknown) => (Array.isArray(elegidos) ? elegidos : [])
+      .map((e: any) => String((Array.isArray(grupos) ? grupos : [])[Number(e?.g)]?.opciones?.[Number(e?.o)]?.nombre || "")).filter(Boolean).slice(0, 20);
+    // Adicionales del menú que la clienta eligió al reservar, leídos de la nota ("Adicionales: French Nails (+$8.00, +15 min) · …")
+    const adicReservados = (nota: unknown, grupos: any) => {
+      const txt = String(nota || ""), i = txt.indexOf("Adicionales: ");
+      if (i < 0 || !Array.isArray(grupos)) return [] as { g: number; o: number }[];
+      const partes = txt.slice(i + 13).split(/\n| \| /)[0].split(" · ").map((x) => x.trim());
+      const out: { g: number; o: number }[] = [];
+      grupos.forEach((g: any, gi: number) => (g?.opciones || []).forEach((o: any, oi: number) => {
+        const n = String(o?.nombre || "").trim();
+        if (n && partes.some((x) => x === n || x.startsWith(n + " (+")) && (g.multi || !out.some((e) => e.g === gi))) out.push({ g: gi, o: oi });
+      }));
+      return out;
+    };
+
+    // ---------- Marcar una cita como completada (y reflejar en la cita lo que cambió) ----------
     if (accion === "completar") {
-      const cita = await leerCita(cuerpo?.cita);
-      if (!cita) return resp({ ok: false, error: "cita_no_encontrada" }, 404);
+      const actual = await leerCita(cuerpo?.cita);
+      if (!actual) return resp({ ok: false, error: "cita_no_encontrada" }, 404);
+      // Si ya la había completado con cambios, se parte otra vez de lo reservado
+      const { data: previo } = await sb.from("agenda_prof_registros").select("reservado").eq("appointment_id", actual.id).maybeSingle();
+      const cita = { ...actual, ...(previo?.reservado || {}) };
       if (cita.fecha > hoy) return resp({ ok: false, error: "cita_futura" }, 400);
       let monto = r2(Number(cita.precio_total) || 0);
-      if (cita.precio_es_consultar) {
+      const cambio = cuerpo?.cambio && typeof cuerpo.cambio === "object" ? cuerpo.cambio : null;
+      if (cambio && (cita.grupo_cita_id || cita.es_cortesia)) return resp({ ok: false, error: "cambio_no_permitido" }, 409);
+      if (cita.precio_es_consultar || cambio) {
         const m = r2(Number(cuerpo?.monto));
         if (!Number.isFinite(m) || m < 0 || m > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
         monto = m;
+      }
+      // Lo que se hizo fue distinto a lo reservado: otro servicio, otros adicionales u otro precio
+      let servicioReal = cita.service_id, nombreReal = cita.servicio_nombre, categoriaReal = cita.categoria, notaCambio = "";
+      if (cambio) {
+        const idNuevo = esUuid(cambio.servicio) ? cambio.servicio : cita.service_id, mismo = String(idNuevo) === String(cita.service_id);
+        const { data: svc } = idNuevo
+          ? await sb.from("services").select("id, nombre, categoria, adicionales, es_doble, activo").eq("id", idNuevo).eq("business_id", B).maybeSingle()
+          : { data: null };
+        const permitidos = (porServicio || []).map((x: any) => String(x.service_id));
+        if (!mismo && (!svc || !svc.activo || svc.es_doble || (permitidos.length && !permitidos.includes(String(svc.id))))) return resp({ ok: false, error: "servicio_invalido" }, 400);
+        if (!mismo) { servicioReal = idNuevo; nombreReal = svc!.nombre; categoriaReal = svc!.categoria || null; }
+        const clave = (l: any) => (Array.isArray(l) ? l : []).map((e: any) => Number(e?.g) + "-" + Number(e?.o)).sort().join(",");
+        const reservado = cita.precio_es_consultar ? "por confirmar" : "$" + r2(Number(cita.precio_total) || 0).toFixed(2);
+        const distinto = !mismo || (svc && Array.isArray(cambio.adicionales) && clave(cambio.adicionales) !== clave(adicReservados(cita.nota, svc.adicionales)));
+        if (distinto) {
+          const hecho = [svc?.nombre || cita.servicio_nombre || "Servicio"].concat(svc ? nombresAdic(svc.adicionales, cambio.adicionales) : []).join(" + ");
+          notaCambio = "Reservó: " + (cita.servicio_nombre || "Cita") + " (" + reservado + ") · Se hizo: " + hecho + " ($" + monto.toFixed(2) + ")";
+        } else if (!cita.precio_es_consultar && monto !== r2(Number(cita.precio_total) || 0)) {
+          notaCambio = "Precio final $" + monto.toFixed(2) + " (reservado " + reservado + ")";
+        }
       }
       // Adicionales fuera del menú (máx. 5): detalle 2–80 caracteres y monto mayor que 0
       const crudos = Array.isArray(cuerpo?.extras) ? cuerpo.extras : [];
@@ -220,13 +270,39 @@ Deno.serve(async (req) => {
         extras.push({ detalle, monto: m });
       }
       const totalExtras = r2(extras.reduce((t, x) => t + x.monto, 0));
-      const nota = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : null;
+      const notaExtras = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : "";
+      const nota = [notaCambio, notaExtras].filter(Boolean).join(" · ") || null;
       monto = r2(monto + totalExtras);
-      const pct = pctDe(cita.service_id);
+      const pct = pctDe(servicioReal);
+      // ¿Hay algo que reflejar en la cita? (las citas dobles y las cortesías las ajusta el negocio)
+      const reflejar = !cita.grupo_cita_id && !cita.es_cortesia && !!(nota || cita.precio_es_consultar);
+      const aplicado = !!previo?.reservado;
+      if ((reflejar || aplicado) && actual.completada_en) return resp({ ok: false, error: "cita_cobrada" }, 409);
+      const original = { service_id: cita.service_id, servicio_nombre: cita.servicio_nombre, categoria: cita.categoria, precio_total: cita.precio_total,
+        precio_final: cita.precio_final, precio_es_consultar: cita.precio_es_consultar, ajuste_detalle: cita.ajuste_detalle };
+      if (reflejar || aplicado) {
+        const neto = Math.max(0, r2(monto - monto * (Number(cita.descuento_cupon) || 0) / 100 - (Number(cita.descuento_cupon_monto) || 0)));
+        const nuevo = reflejar
+          ? { service_id: servicioReal, servicio_nombre: nombreReal, categoria: categoriaReal, precio_total: monto, precio_final: neto, precio_es_consultar: false,
+              ajuste_detalle: (nota || "Precio confirmado $" + monto.toFixed(2)) + " — " + emp.nombre }
+          : original;
+        // Lo reservado se guarda ANTES de tocar la cita: si algo falla a mitad, siempre se puede deshacer
+        const { error: errRes } = await sb.from("agenda_prof_registros").upsert({
+          business_id: B, employee_id: E, appointment_id: cita.id, fecha: cita.fecha, resultado: "atendida", monto_servicio: monto, propina: 0, metodo: null,
+          comision_pct: pct, comision_monto: r2(monto * pct / 100), nota, reservado: original,
+        }, { onConflict: "appointment_id" });
+        if (errRes) { console.error("agenda-profesional reservado", errRes); return resp({ ok: false, error: "no_disponible" }, 500); }
+        const { data: hecha, error: errCita } = await sb.from("appointments").update(nuevo).eq("id", cita.id).eq("business_id", B).eq("employee_id", E).is("completada_en", null).select("id");
+        if (errCita || !hecha?.length) {
+          if (!previo) await sb.from("agenda_prof_registros").delete().eq("appointment_id", cita.id).eq("employee_id", E);
+          if (errCita) console.error("agenda-profesional reflejar", errCita);
+          return resp({ ok: false, error: errCita ? "no_disponible" : "cita_cobrada" }, errCita ? 500 : 409);
+        }
+      }
       const { data: reg, error } = await sb.from("agenda_prof_registros").upsert({
         business_id: B, employee_id: E, appointment_id: cita.id, fecha: cita.fecha, resultado: "atendida",
         monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota,
-        actualizado_en: new Date().toISOString(),
+        reservado: reflejar ? original : null, actualizado_en: new Date().toISOString(),
       }, { onConflict: "appointment_id" }).select(CAMPOS_REG).single();
       if (error) { console.error("agenda-profesional completar", error); return resp({ ok: false, error: "no_disponible" }, 500); }
       return resp({ ok: true, registro: mapReg(reg) });
@@ -235,6 +311,13 @@ Deno.serve(async (req) => {
     // ---------- Quitar la marca de completada ----------
     if (accion === "deshacer") {
       if (!esUuid(cuerpo?.cita)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+      const { data: previo } = await sb.from("agenda_prof_registros").select("reservado").eq("appointment_id", cuerpo.cita).eq("employee_id", E).maybeSingle();
+      if (previo?.reservado) {
+        // La cita vuelve a lo reservado, salvo que el negocio ya la haya cobrado con esos cambios
+        const { data: vuelta, error } = await sb.from("appointments").update(previo.reservado).eq("id", cuerpo.cita).eq("business_id", B).eq("employee_id", E).is("completada_en", null).select("id");
+        if (error) { console.error("agenda-profesional deshacer", error); return resp({ ok: false, error: "no_disponible" }, 500); }
+        if (!vuelta?.length) return resp({ ok: false, error: "cita_cobrada" }, 409);
+      }
       await sb.from("agenda_prof_registros").delete().eq("appointment_id", cuerpo.cita).eq("employee_id", E);
       return resp({ ok: true });
     }
@@ -287,14 +370,27 @@ Deno.serve(async (req) => {
       const telefono = String(cuerpo?.telefono || "").replace(/[^\d+ -]/g, "").trim().slice(0, 20);
       const origen = cuerpo?.origen === "llamada" ? "llamada" : (cuerpo?.origen === "pasada" ? "pasada" : "sin_cita");
       if (!nombre) return resp({ ok: false, error: "falta_nombre" }, 400);
-      let fecha: string, hora: string;
+      let fecha: string, hora: string, durReal = 0, precioReal: number | null = null;
       if (origen === "pasada") {
         // Ya la atendió (hoy o hasta 7 días atrás): cualquier hora del día; la base igual evita encimar otra cita
         fecha = cuerpo?.fecha; hora = String(cuerpo?.hora || "");
-        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_ATRAS) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
+        if (!fechaOk(fecha) || fecha > hoy || fecha < fechaPanama(-DIAS_PASADA) || !/^\d{1,2}:\d{2}$/.test(hora)) return resp({ ok: false, error: "datos_invalidos" }, 400);
         const hm = aMin(hora);
         if (hm < 5 * 60 || hm > 23 * 60 + 30 || (fecha === hoy && hm > minutosAhoraPanama())) return resp({ ok: false, error: "hora_invalida" }, 400);
         hora = aKey(hm);
+        // Hora en que terminó (opcional): la duración guardada es la real, no la del servicio
+        const hf = String(cuerpo?.horaFin || "");
+        if (/^\d{1,2}:\d{2}$/.test(hf)) {
+          const fm = aMin(hf);
+          if (fm <= hm || fm - hm > 12 * 60 || (fecha === hoy && fm > minutosAhoraPanama() + 5)) return resp({ ok: false, error: "hora_invalida" }, 400);
+          durReal = fm - hm;
+        }
+        // Precio final cobrado (opcional): puede ser distinto al del servicio; la comisión sale de aquí
+        if (cuerpo?.precioFinal !== null && cuerpo?.precioFinal !== undefined && cuerpo?.precioFinal !== "") {
+          const pf = r2(Number(cuerpo.precioFinal));
+          if (!Number.isFinite(pf) || pf < 0 || pf > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
+          precioReal = pf;
+        }
       } else if (origen === "sin_cita" && cuerpo?.ahora) {
         // Llegó sin cita y se atiende ya: hora actual (redondeada a 5 min), sin exigir que sea una hora "ofrecida"
         const m = Math.floor(minutosAhoraPanama() / 5) * 5;
@@ -313,8 +409,9 @@ Deno.serve(async (req) => {
         id, business_id: B, employee_id: E, service_id: svc.id,
         cliente_nombre: nombre, cliente_telefono: telefono || null, cliente_correo: null, nota,
         servicio_nombre: svc.nombre, categoria: svc.categoria || null,
-        precio_total: armado.precio, precio_final: armado.precio, precio_es_consultar: armado.consultar,
-        fecha, hora, duracion_min: armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
+        precio_total: precioReal !== null && armado.consultar ? precioReal : armado.precio, precio_final: precioReal ?? armado.precio,
+        precio_es_consultar: precioReal !== null ? false : armado.consultar,
+        fecha, hora, duracion_min: durReal || armado.dur, abono_monto: 0, abono_tipo: null, metodo_pago: null, comprobante: null,
         estado: "confirmada", cita_id_externo: "directa-" + Date.now(),
       });
       if (error) {
@@ -323,10 +420,11 @@ Deno.serve(async (req) => {
       }
       // Si ya la atendió, queda completada de una vez en su registro (suma a su indicador)
       if (origen === "pasada") {
-        const pct = pctDe(svc.id);
+        const pct = pctDe(svc.id), cobrado = precioReal ?? armado.precio;
         await sb.from("agenda_prof_registros").upsert({
           business_id: B, employee_id: E, appointment_id: id, fecha, resultado: "atendida",
-          monto_servicio: armado.precio, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(armado.precio * pct / 100), nota: null,
+          monto_servicio: cobrado, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(cobrado * pct / 100),
+          nota: precioReal !== null && !armado.consultar && precioReal !== armado.precio ? "Precio final $" + precioReal.toFixed(2) + " (servicio $" + armado.precio.toFixed(2) + ")" : null,
           actualizado_en: new Date().toISOString(),
         }, { onConflict: "appointment_id" });
       }
@@ -338,7 +436,7 @@ Deno.serve(async (req) => {
     // ---------- Cargar la agenda ----------
     const [{ data: citas, error }, { data: regs }, { data: locs }] = await Promise.all([
       sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
+        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, nota, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
         .eq("business_id", B).eq("employee_id", E)
         .gte("fecha", fechaPanama(-DIAS_ATRAS)).lte("fecha", fechaPanama(DIAS_ADELANTE))
         .order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(400),
@@ -352,6 +450,7 @@ Deno.serve(async (req) => {
     const sedes: Record<string, string> = Object.fromEntries(activas.map((l: any) => [String(l.id), l.name || ""]));
     const variasSedes = activas.length > 1;
 
+    const servicios = await serviciosDe();
     return resp({
       ok: true,
       profesional: emp.nombre,
@@ -365,15 +464,17 @@ Deno.serve(async (req) => {
         cliente: c.cliente_nombre || "", telefono: c.cliente_telefono || "", servicio: c.servicio_nombre || "",
         estado: c.estado || "", sede: variasSedes ? (sedes[String(c.location_id)] || "") : "",
         precio: c.precio_es_consultar ? null : (Number(c.precio_total) || 0), pct: pctDe(c.service_id), doble: !!c.grupo_cita_id,
+        // Lo reservado, para que al completar pueda cambiar lo que se hizo distinto
+        servicioId: c.service_id || null, adic: adicReservados(c.nota, servicios.find((s: any) => s.id === c.service_id)?.adicionales),
         // Cortesía: la comisión igual sale del precio real (precio_total)
         cortesia: c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null,
         asistencia: !!c.asistencia_confirmada_en,
         sinConfirmar: !c.asistencia_confirmada_en && !!c.recordatorio_enviado_en && (Date.now() - new Date(c.recordatorio_enviado_en).getTime()) >= 12 * 3600000,
       })),
       completadas: (regs || []).map(mapReg),
-      servicios: (await serviciosDe()).map((x: any) => ({
+      servicios: servicios.map((x: any) => ({
         id: x.id, nombre: x.nombre, categoria: x.categoria || "", precio: Number(x.precio) > 0 ? Number(x.precio) : null,
-        duracion: Number(x.dur_min || x.duracion_minutos) || 60,
+        duracion: Number(x.dur_min || x.duracion_minutos) || 60, pct: pctDe(x.id),
         adicionales: (Array.isArray(x.adicionales) ? x.adicionales : []).map((g: any) => ({
           grupo: g.grupo || "", multi: !!g.multi,
           opciones: (g.opciones || []).map((o: any) => ({ nombre: o.nombre || "", precio: Number(o.precio) || 0, min: Number(o.min) || 0 })),

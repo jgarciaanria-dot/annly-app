@@ -2,9 +2,9 @@
 -- Agenda de la profesional: citas completadas e indicador de ingresos
 --
 -- Lo que la profesional marca como completado en su agenda personal (mi-agenda.html)
--- para su indicador de ingresos. Es SU registro: vive aparte y NO modifica
--- appointments, ni Finanzas, ni los cierres del negocio (cierres_profesional /
--- cierres_negocio). El panel del negocio no lo lee.
+-- para su indicador de ingresos. Es SU registro y el panel del negocio no lo lee, pero si
+-- durante la cita cambió el servicio, los adicionales o el precio, la Edge Function también
+-- actualiza la cita real (appointments) y guarda aquí, en "reservado", cómo estaba, para deshacer.
 --
 -- Solo la Edge Function agenda-profesional (service_role) lee y escribe aquí:
 -- RLS activado y sin políticas → la llave pública no puede ver ni tocar nada.
@@ -47,3 +47,6 @@ create table if not exists public.agenda_prof_dias (
 
 alter table public.agenda_prof_registros enable row level security;
 alter table public.agenda_prof_dias enable row level security;
+
+-- Cómo estaba la cita antes de los cambios de la profesional (null = no cambió nada)
+alter table public.agenda_prof_registros add column if not exists reservado jsonb;

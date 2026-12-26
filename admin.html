@@ -13023,6 +13023,7 @@ async function abrirCompletarCita(id){
     <div style="background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.7;">
       <strong>${escCat(c.servicio)}</strong><br>
       ${escCat(c.nombre)}${c.empleadoNombre ? ' · ' + escCat(c.empleadoNombre) : ''} · ${escCat(c.fecha)}
+      ${c.ajusteDetalle ? `<br><span style="color:var(--annly-purple-dark);font-weight:600;">Cambió durante la cita:</span> ${escCat(c.ajusteDetalle)}` : ''}
     </div>
     ${htmlProf}
     <div class="fg"><label class="flbl">Precio final del servicio ($)</label>
@@ -13312,7 +13313,7 @@ async function confirmarCompletarCita(){
       precioCobrado: precio, pagos, fecha: c.fechaISO,
       concepto: c.servicio, cliente: c.nombre, empleadoId: empleadoElegido || c.empleadoId || null,
       cambiarEmpleado: cambioEmpleado, empleadoIdOriginal: c.empleadoId || null,
-      extras: ex.items, ajusteDetalle, certNoAplicadoMotivo: motivoCert,
+      extras: ex.items, ajusteDetalle: (ajusteDetalle && c.ajusteDetalle) ? c.ajusteDetalle + ' · ' + ajusteDetalle : ajusteDetalle, certNoAplicadoMotivo: motivoCert,
       propina: propinaMontoFC > 0 ? { monto: propinaMontoFC, metodo: elFin('fc-propina-metodo').value } : null
     });
     cerrarModalFin('ov-fin-completar');
@@ -13764,10 +13765,11 @@ async function abrirDetalleCita(id){
       const dif = Math.round((Number(c.precioCobrado) - base)*100)/100;
       if (Math.abs(dif) >= 0.005){
         html += fila(dif > 0 ? 'Costo adicional durante el servicio' : 'Descuento en el local', (dif > 0 ? '+' : '−') + fmtDinero(Math.abs(dif)), {icon: dif > 0 ? 'ti-trending-up' : 'ti-trending-down', tone: dif > 0 ? 'pos' : 'neg'});
-        if (c.ajusteDetalle) html += `<p style="font-size:12px;color:var(--ink);line-height:1.5;margin:6px 0 0;background:var(--bg);border-radius:8px;padding:8px 10px;"><span style="color:var(--ink-soft);">Detalle:</span> ${escCat(c.ajusteDetalle)}</p>`;
       }
     }
   }
+  // Lo que cambió durante la cita (lo anota la profesional al completar en su agenda, o el negocio al cobrar)
+  if (c.ajusteDetalle) html += `<p style="font-size:12px;color:var(--ink);line-height:1.5;margin:6px 0 0;background:var(--bg);border-radius:8px;padding:8px 10px;"><span style="color:var(--ink-soft);">Detalle:</span> ${escCat(c.ajusteDetalle)}</p>`;
   if (r.cortPct > 0) html += fila('Cortesía ' + r.cortPct + '%', '−' + fmtDinero(r.desc), {icon:'ti-gift', tone:'neg'});
   else if (r.pct > 0 || r.descFijo > 0) html += fila('Cupón' + (c.cuponAplicado ? ' (' + escCat(c.cuponAplicado) + ')' : '') + (r.pct > 0 ? ' ' + r.pct + '%' : ''), '−' + fmtDinero(r.desc), {icon:'ti-discount-2', tone:'neg'});
   if (r.cert > 0) html += '<div id="cd-cert-fila">' + fila('Certificado' + (c.certificadoCodigo ? ' (' + escCat(c.certificadoCodigo) + ')' : ''), '−' + fmtDinero(r.cert), {icon:'ti-gift', tone:'neg'}) + '</div>' +
