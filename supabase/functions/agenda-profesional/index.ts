@@ -9,11 +9,14 @@
 // finanzas del negocio.
 //
 // Acciones de la profesional:
-//   { accion: "completar", cita, monto?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
+//   { accion: "completar", cita, monto?, cambio?, extras? } → la marca como completada en SU registro (agenda_prof_registros) para
 //                                             su indicador de ingresos. monto solo si el precio es "por confirmar".
 //                                             extras: [{ detalle, monto }] = adicionales fuera del menú que pidió la clienta
 //                                             durante la cita (ej. "Decoración en 2 uñas", 8). Se suman al total y
 //                                             a la comisión; el detalle queda en "nota".
+//                                             cambio: { servicio, adicionales } = lo que se hizo de verdad, si fue distinto a lo
+//                                             reservado; monto pasa a ser el precio final del servicio y la comisión usa el % del
+//                                             servicio realizado. En "nota" queda lo reservado y lo que se hizo.
 //   { accion: "deshacer", cita }           → quita esa marca.
 //   { accion: "disponibilidad", cita, fecha? } → días abiertos de los próximos 45 días y, con fecha, sus horas libres.
 //   { accion: "reprogramar", cita, fecha, hora } → mueve la cita (misma regla de horarios que el panel). Esta SÍ
@@ -120,7 +123,7 @@ Deno.serve(async (req) => {
     const leerCita = async (id: unknown) => {
       if (!esUuid(id)) return null;
       const { data } = await sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, estado, service_id, location_id, grupo_cita_id, precio_total, precio_es_consultar")
+        .select("id, fecha, hora, duracion_min, estado, service_id, location_id, grupo_cita_id, precio_total, precio_es_consultar, servicio_nombre, nota, es_cortesia")
         .eq("id", id as string).eq("business_id", B).eq("employee_id", E).maybeSingle();
       return data;
     };
@@ -201,16 +204,53 @@ Deno.serve(async (req) => {
       };
     };
 
+    const nombresAdic = (grupos: any, elegidos: unknown) => (Array.isArray(elegidos) ? elegidos : [])
+      .map((e: any) => String((Array.isArray(grupos) ? grupos : [])[Number(e?.g)]?.opciones?.[Number(e?.o)]?.nombre || "")).filter(Boolean).slice(0, 20);
+    // Adicionales del menú que la clienta eligió al reservar, leídos de la nota ("Adicionales: French Nails (+$8.00, +15 min) · …")
+    const adicReservados = (nota: unknown, grupos: any) => {
+      const txt = String(nota || ""), i = txt.indexOf("Adicionales: ");
+      if (i < 0 || !Array.isArray(grupos)) return [] as { g: number; o: number }[];
+      const partes = txt.slice(i + 13).split(/\n| \| /)[0].split(" · ").map((x) => x.trim());
+      const out: { g: number; o: number }[] = [];
+      grupos.forEach((g: any, gi: number) => (g?.opciones || []).forEach((o: any, oi: number) => {
+        const n = String(o?.nombre || "").trim();
+        if (n && partes.some((x) => x === n || x.startsWith(n + " (+")) && (g.multi || !out.some((e) => e.g === gi))) out.push({ g: gi, o: oi });
+      }));
+      return out;
+    };
+
     // ---------- Marcar una cita como completada (solo su registro) ----------
     if (accion === "completar") {
       const cita = await leerCita(cuerpo?.cita);
       if (!cita) return resp({ ok: false, error: "cita_no_encontrada" }, 404);
       if (cita.fecha > hoy) return resp({ ok: false, error: "cita_futura" }, 400);
       let monto = r2(Number(cita.precio_total) || 0);
-      if (cita.precio_es_consultar) {
+      const cambio = cuerpo?.cambio && typeof cuerpo.cambio === "object" ? cuerpo.cambio : null;
+      if (cambio && (cita.grupo_cita_id || cita.es_cortesia)) return resp({ ok: false, error: "cambio_no_permitido" }, 409);
+      if (cita.precio_es_consultar || cambio) {
         const m = r2(Number(cuerpo?.monto));
         if (!Number.isFinite(m) || m < 0 || m > 10000) return resp({ ok: false, error: "monto_invalido" }, 400);
         monto = m;
+      }
+      // Lo que se hizo fue distinto a lo reservado: otro servicio, otros adicionales u otro precio
+      let servicioReal = cita.service_id, notaCambio = "";
+      if (cambio) {
+        const idNuevo = esUuid(cambio.servicio) ? cambio.servicio : cita.service_id, mismo = String(idNuevo) === String(cita.service_id);
+        const { data: svc } = idNuevo
+          ? await sb.from("services").select("id, nombre, precio, dur_min, duracion_minutos, adicionales, es_doble, activo").eq("id", idNuevo).eq("business_id", B).maybeSingle()
+          : { data: null };
+        const permitidos = (porServicio || []).map((x: any) => String(x.service_id));
+        if (!mismo && (!svc || !svc.activo || svc.es_doble || (permitidos.length && !permitidos.includes(String(svc.id))))) return resp({ ok: false, error: "servicio_invalido" }, 400);
+        servicioReal = idNuevo;
+        const clave = (l: any) => (Array.isArray(l) ? l : []).map((e: any) => Number(e?.g) + "-" + Number(e?.o)).sort().join(",");
+        const reservado = cita.precio_es_consultar ? "por confirmar" : "$" + r2(Number(cita.precio_total) || 0).toFixed(2);
+        const distinto = !mismo || (svc && Array.isArray(cambio.adicionales) && clave(cambio.adicionales) !== clave(adicReservados(cita.nota, svc.adicionales)));
+        if (distinto) {
+          const hecho = [svc?.nombre || cita.servicio_nombre || "Servicio"].concat(svc ? nombresAdic(svc.adicionales, cambio.adicionales) : []).join(" + ");
+          notaCambio = "Reservó: " + (cita.servicio_nombre || "Cita") + " (" + reservado + ") · Se hizo: " + hecho + " ($" + monto.toFixed(2) + ")";
+        } else if (!cita.precio_es_consultar && monto !== r2(Number(cita.precio_total) || 0)) {
+          notaCambio = "Precio final $" + monto.toFixed(2) + " (reservado " + reservado + ")";
+        }
       }
       // Adicionales fuera del menú (máx. 5): detalle 2–80 caracteres y monto mayor que 0
       const crudos = Array.isArray(cuerpo?.extras) ? cuerpo.extras : [];
@@ -222,9 +262,10 @@ Deno.serve(async (req) => {
         extras.push({ detalle, monto: m });
       }
       const totalExtras = r2(extras.reduce((t, x) => t + x.monto, 0));
-      const nota = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : null;
+      const notaExtras = extras.length ? "Adicionales: " + extras.map((x) => x.detalle + " (+$" + x.monto.toFixed(2) + ")").join(" · ") : "";
+      const nota = [notaCambio, notaExtras].filter(Boolean).join(" · ") || null;
       monto = r2(monto + totalExtras);
-      const pct = pctDe(cita.service_id);
+      const pct = pctDe(servicioReal);
       const { data: reg, error } = await sb.from("agenda_prof_registros").upsert({
         business_id: B, employee_id: E, appointment_id: cita.id, fecha: cita.fecha, resultado: "atendida",
         monto_servicio: monto, propina: 0, metodo: null, comision_pct: pct, comision_monto: r2(monto * pct / 100), nota,
@@ -355,7 +396,7 @@ Deno.serve(async (req) => {
     // ---------- Cargar la agenda ----------
     const [{ data: citas, error }, { data: regs }, { data: locs }] = await Promise.all([
       sb.from("appointments")
-        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
+        .select("id, fecha, hora, duracion_min, cliente_nombre, cliente_telefono, servicio_nombre, nota, estado, location_id, service_id, grupo_cita_id, precio_total, precio_es_consultar, es_cortesia, cortesia_pct, recordatorio_enviado_en, asistencia_confirmada_en")
         .eq("business_id", B).eq("employee_id", E)
         .gte("fecha", fechaPanama(-DIAS_ATRAS)).lte("fecha", fechaPanama(DIAS_ADELANTE))
         .order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(400),
@@ -369,6 +410,7 @@ Deno.serve(async (req) => {
     const sedes: Record<string, string> = Object.fromEntries(activas.map((l: any) => [String(l.id), l.name || ""]));
     const variasSedes = activas.length > 1;
 
+    const servicios = await serviciosDe();
     return resp({
       ok: true,
       profesional: emp.nombre,
@@ -382,15 +424,17 @@ Deno.serve(async (req) => {
         cliente: c.cliente_nombre || "", telefono: c.cliente_telefono || "", servicio: c.servicio_nombre || "",
         estado: c.estado || "", sede: variasSedes ? (sedes[String(c.location_id)] || "") : "",
         precio: c.precio_es_consultar ? null : (Number(c.precio_total) || 0), pct: pctDe(c.service_id), doble: !!c.grupo_cita_id,
+        // Lo reservado, para que al completar pueda cambiar lo que se hizo distinto
+        servicioId: c.service_id || null, adic: adicReservados(c.nota, servicios.find((s: any) => s.id === c.service_id)?.adicionales),
         // Cortesía: la comisión igual sale del precio real (precio_total)
         cortesia: c.es_cortesia ? (Number(c.cortesia_pct) || 100) : null,
         asistencia: !!c.asistencia_confirmada_en,
         sinConfirmar: !c.asistencia_confirmada_en && !!c.recordatorio_enviado_en && (Date.now() - new Date(c.recordatorio_enviado_en).getTime()) >= 12 * 3600000,
       })),
       completadas: (regs || []).map(mapReg),
-      servicios: (await serviciosDe()).map((x: any) => ({
+      servicios: servicios.map((x: any) => ({
         id: x.id, nombre: x.nombre, categoria: x.categoria || "", precio: Number(x.precio) > 0 ? Number(x.precio) : null,
-        duracion: Number(x.dur_min || x.duracion_minutos) || 60,
+        duracion: Number(x.dur_min || x.duracion_minutos) || 60, pct: pctDe(x.id),
         adicionales: (Array.isArray(x.adicionales) ? x.adicionales : []).map((g: any) => ({
           grupo: g.grupo || "", multi: !!g.multi,
           opciones: (g.opciones || []).map((o: any) => ({ nombre: o.nombre || "", precio: Number(o.precio) || 0, min: Number(o.min) || 0 })),

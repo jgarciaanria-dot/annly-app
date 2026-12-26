@@ -300,11 +300,17 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
       <h2 id="cpTit">Completar cita</h2>
       <div class="sub" id="cpSub"></div>
       <div class="cp-fila" id="cpBase"><span>Servicio</span><span><b id="cpBaseMonto"></b><small id="cpBaseGana"></small></span></div>
+      <button type="button" class="cp-add" id="cpCambiar">Cambió algo durante la cita</button>
+      <div id="cpCambio" hidden>
+        <div class="l">¿Qué le hiciste al final?</div>
+        <select id="cpSvc" class="campo" aria-label="Servicio realizado"></select>
+        <div id="cpAdic"></div>
+      </div>
       <div id="cpMontoBox" hidden>
-        <div class="l">¿Cuánto fue el servicio?</div>
+        <div class="l" id="cpMontoLbl">¿Cuánto fue el servicio?</div>
         <input id="cpMonto" class="campo" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
       </div>
-      <div class="l">Adicionales</div>
+      <div class="l">Otros adicionales (fuera del menú)</div>
       <div id="cpExtras"></div>
       <button type="button" class="cp-add" id="cpAdd">+ Agregar adicional</button>
       <div class="cp-tot"><div><small>Total</small><b id="cpTotal">$0.00</b></div><div style="text-align:right"><small id="cpPctTxt">Tu comisión</small><b id="cpCom">$0.00</b></div></div>
@@ -513,7 +519,8 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   var ERRORES = {
     cita_futura: 'Solo puedes completar citas de hoy o días anteriores.', cita_doble: 'Es una cita doble: pídele al estudio que la reprograme.',
     cita_por_confirmar: 'Esta cita aún tiene el abono por confirmar.', cita_pasada: 'Esa cita ya pasó.', cita_completada: 'Ya la marcaste como completada.',
-    hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.', extras_invalidos: 'Revisa los adicionales: cada uno con detalle y monto.'
+    hora_no_disponible: 'Esa hora ya no está disponible. Elige otra.', cita_no_encontrada: 'Esa cita ya no está en tu agenda.', monto_invalido: 'Revisa el monto.', extras_invalidos: 'Revisa los adicionales: cada uno con detalle y monto.',
+    servicio_invalido: 'Ese servicio ya no está disponible. Elige otro.', cambio_no_permitido: 'Esta cita no se puede cambiar desde aquí: avísale al estudio.'
   };
   function llamar(obj) {
     var b = /^[a-f0-9]{48}$/i.test(token) ? { t: token } : { c: codigo }, k;
@@ -579,17 +586,54 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   var cp = null;
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? NaN : Math.round(n * 100) / 100; }
   function abrirCompletar(c) {
-    cp = { cita: c };
+    cp = { cita: c, cambio: false, adic: [], svc: null };
     $('cpSub').textContent = (c.cliente || 'Cliente') + ' · ' + (c.servicio || 'Cita');
     var consultar = c.precio == null;
     $('cpBase').hidden = consultar; $('cpMontoBox').hidden = !consultar;
-    $('cpBaseMonto').textContent = money(c.precio); $('cpMonto').value = '';
-    $('cpPctTxt').textContent = 'Tu comisión' + (c.pct != null ? ' (' + c.pct + '%)' : '');
+    $('cpBaseMonto').textContent = money(c.precio); $('cpMonto').value = ''; delete $('cpMonto').dataset.editado;
+    $('cpBase').firstChild.textContent = 'Servicio'; $('cpMontoLbl').textContent = '¿Cuánto fue el servicio?'; $('cpCambio').hidden = true;
+    // Citas dobles y cortesías las ajusta el estudio desde el panel
+    $('cpCambiar').hidden = !!(c.doble || c.cortesia || !(datos.servicios || []).length); $('cpCambiar').textContent = 'Cambió algo durante la cita';
     $('cpExtras').textContent = ''; $('cpOk').disabled = false;
     totalCompletar();
     $('veloC').hidden = false; document.body.style.overflow = 'hidden';
     if (consultar) setTimeout(function () { $('cpMonto').focus(); }, 50);
   }
+  // ---- Lo que se hizo fue distinto a lo reservado: servicio, adicionales del menú y precio ----
+  function svcCp() { return (datos.servicios || []).filter(function (x) { return x.id === cp.svc; })[0] || null; }
+  function pctCp() { var s = cp.cambio ? svcCp() : null; return Number(s && s.pct != null ? s.pct : cp.cita.pct) || 0; }
+  function sumaAdic(sv, l) { return l.reduce(function (t, e) { var g = sv.adicionales[e.g], o = g && g.opciones[e.o]; return t + (o ? o.precio : 0); }, 0); }
+  // Mismo servicio: se respeta el precio reservado y solo se suma o resta lo que cambió. Otro servicio: precio del menú.
+  function sugerirPrecio() {
+    var c = cp.cita, sv = svcCp(), p = null;
+    if (!$('cpMonto').dataset.editado) {
+      if (cp.svc === c.servicioId) p = c.precio == null ? null : c.precio + (sv ? sumaAdic(sv, cp.adic) - sumaAdic(sv, c.adic || []) : 0);
+      else if (sv && sv.precio != null) p = sv.precio + sumaAdic(sv, cp.adic);
+      $('cpMonto').value = p == null ? '' : Math.max(0, p).toFixed(2);
+    }
+    totalCompletar();
+  }
+  function pintarAdicCp() {
+    pintarChipsAdic($('cpAdic'), svcCp(), cp.adic, function (l) { cp.adic = l; delete $('cpMonto').dataset.editado; pintarAdicCp(); sugerirPrecio(); });
+  }
+  function alternarCambio() {
+    var c = cp.cita, sel = $('cpSvc'); cp.cambio = !cp.cambio;
+    $('cpCambio').hidden = !cp.cambio; $('cpMontoBox').hidden = !cp.cambio && c.precio != null;
+    $('cpCambiar').textContent = cp.cambio ? 'Dejar como se reservó' : 'Cambió algo durante la cita';
+    $('cpBase').firstChild.textContent = cp.cambio ? 'Reservado' : 'Servicio';
+    $('cpMontoLbl').textContent = cp.cambio ? 'Precio final del servicio' : '¿Cuánto fue el servicio?';
+    $('cpMonto').value = ''; delete $('cpMonto').dataset.editado;
+    if (!cp.cambio) { totalCompletar(); return; }
+    cp.svc = c.servicioId || ''; cp.adic = (c.adic || []).slice();
+    llenarServicios(sel);
+    if (!svcCp()) { var o = document.createElement('option'); o.value = cp.svc; o.textContent = c.servicio || 'Lo reservado'; sel.insertBefore(o, sel.firstChild); }
+    sel.value = cp.svc; pintarAdicCp(); sugerirPrecio();
+  }
+  $('cpCambiar').addEventListener('click', function () { if (cp) alternarCambio(); });
+  $('cpSvc').addEventListener('change', function () {
+    cp.svc = this.value; cp.adic = cp.svc === (cp.cita.servicioId || '') ? (cp.cita.adic || []).slice() : [];
+    delete $('cpMonto').dataset.editado; pintarAdicCp(); sugerirPrecio();
+  });
   function filaExtra() {
     var box = $('cpExtras'); if (box.children.length >= 5) return;
     var f = el('div', 'cp-ext'), d = el('input', 'campo'), m = el('input', 'campo'), q = el('button', 'quitar', '×');
@@ -612,9 +656,10 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   }
   function totalCompletar() {
     if (!cp) return;
-    var base = cp.cita.precio == null ? num($('cpMonto').value) : Number(cp.cita.precio) || 0, ext = 0, pct = Number(cp.cita.pct) || 0;
+    var base = cp.cambio || cp.cita.precio == null ? num($('cpMonto').value) : Number(cp.cita.precio) || 0, ext = 0, pct = pctCp();
+    $('cpPctTxt').textContent = 'Tu comisión' + (pct ? ' (' + pct + '%)' : '');
     function parte(n) { return Math.round(n * pct) / 100; }
-    $('cpBaseGana').textContent = base > 0 && pct ? 'Tu comisión ' + money(parte(base)) : '';
+    $('cpBaseGana').textContent = !cp.cambio && base > 0 && pct ? 'Tu comisión ' + money(parte(base)) : '';
     // Cada adicional muestra al instante cuánto le suma a su comisión
     [].forEach.call($('cpExtras').children, function (f) {
       var m = num(f.querySelector('.cp-m').value);
@@ -628,13 +673,14 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
   }
   function cerrarCompletar() { $('veloC').hidden = true; document.body.style.overflow = ''; cp = null; }
   $('cpAdd').addEventListener('click', filaExtra);
-  $('cpMonto').addEventListener('input', totalCompletar);
+  $('cpMonto').addEventListener('input', function () { this.dataset.editado = '1'; totalCompletar(); });
   $('cpCan').addEventListener('click', cerrarCompletar);
   $('veloC').addEventListener('click', function (e) { if (e.target === $('veloC')) cerrarCompletar(); });
   $('cpOk').addEventListener('click', function () {
     if (!cp) return;
     var obj = { accion: 'completar', cita: cp.cita.id }, extras = leerExtras();
-    if (cp.cita.precio == null) { obj.monto = num($('cpMonto').value); if (isNaN(obj.monto) || obj.monto < 0) { aviso('Escribe cuánto fue el servicio'); return; } }
+    if (cp.cambio) obj.cambio = { servicio: cp.svc || null, adicionales: cp.adic };
+    if (cp.cambio || cp.cita.precio == null) { obj.monto = num($('cpMonto').value); if (isNaN(obj.monto) || obj.monto < 0) { aviso('Escribe cuánto fue el servicio'); return; } }
     if (!extras) { aviso('Cada adicional necesita detalle y monto'); return; }
     if (extras.length) obj.extras = extras;
     var ok = $('cpOk'); ok.disabled = true;
@@ -705,21 +751,22 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
     return { precio: p, dur: m };
   }
   function durTxt(m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' h' : '') + (h && r ? ' ' : '') + (r ? r + ' min' : ''); }
-  function pintarAdicDir() {
-    var sv = svcDir(), box = $('dAdic'); box.textContent = '';
+  function pintarAdicDir() { pintarChipsAdic($('dAdic'), svcDir(), dir.adic, function (l) { dir.adic = l; pintarAdicDir(); resumenDir(true); }); }
+  // Adicionales del menú de un servicio como botones; alCambiar recibe la nueva selección [{ g, o }]
+  function pintarChipsAdic(box, sv, lista, alCambiar) {
+    box.textContent = '';
     if (!sv) return;
     sv.adicionales.forEach(function (g, gi) {
       if (!g.opciones.length) return;
       box.appendChild(el('div', 'l', g.grupo || 'Adicional'));
       var ch = el('div', 'chips');
       g.opciones.forEach(function (o, oi) {
-        var on = dir.adic.some(function (e) { return e.g === gi && e.o === oi; });
+        var on = lista.some(function (e) { return e.g === gi && e.o === oi; });
         var b = el('button', on ? 'on' : '', o.nombre + (o.precio ? ' +' + money(o.precio).replace('.00', '') : '')); b.type = 'button';
         b.addEventListener('click', function () {
-          var ya = dir.adic.some(function (e) { return e.g === gi && e.o === oi; });
-          dir.adic = dir.adic.filter(function (e) { return !(e.g === gi && (e.o === oi || !g.multi)); });
-          if (!ya) dir.adic.push({ g: gi, o: oi });
-          pintarAdicDir(); resumenDir(true);
+          var nueva = lista.filter(function (e) { return !(e.g === gi && (e.o === oi || !g.multi)); });
+          if (!on) nueva.push({ g: gi, o: oi });
+          alCambiar(nueva);
         });
         ch.appendChild(b);
       });
@@ -783,14 +830,18 @@ body.rosa .cp-add{border-color:#cf8193;color:#b4606f}
       })(suma(datos.hoy, -i));
     }
   }
-  function abrirDirecta() {
-    if (!datos || !(datos.servicios || []).length) { aviso('No tienes servicios asignados. Pídele al estudio que te los asigne.'); return; }
-    dir = { origen: 'sin_cita', modo: 'ahora', adic: [], fecha: null, hora: null };
-    var sel = $('dSvc'); sel.textContent = ''; var grupos = {};
+  // Lista de servicios agrupada por categoría
+  function llenarServicios(sel) {
+    sel.textContent = ''; var grupos = {};
     datos.servicios.forEach(function (x) {
       var g = grupos[x.categoria || 'Servicios']; if (!g) { g = grupos[x.categoria || 'Servicios'] = document.createElement('optgroup'); g.label = x.categoria || 'Servicios'; sel.appendChild(g); }
       var o = document.createElement('option'); o.value = x.id; o.textContent = x.nombre + (x.precio != null ? ' · ' + money(x.precio) : ''); g.appendChild(o);
     });
+  }
+  function abrirDirecta() {
+    if (!datos || !(datos.servicios || []).length) { aviso('No tienes servicios asignados. Pídele al estudio que te los asigne.'); return; }
+    dir = { origen: 'sin_cita', modo: 'ahora', adic: [], fecha: null, hora: null };
+    llenarServicios($('dSvc'));
     $('dNom').value = ''; $('dTel').value = ''; $('dDias').textContent = ''; $('dDiasP').textContent = ''; $('dHoraP').value = '10:00'; $('dHoraFP').value = '11:00'; $('dPrecioP').value = ''; delete $('dPrecioP').dataset.editado;
     chipsOn('dOrigen', 'sin_cita'); chipsOn('dModo', 'ahora');
     $('dModo').children[0].textContent = 'Ahora (' + new Date().toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' }) + ')';
