@@ -3660,6 +3660,16 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
 @media (min-width:861px) and (max-height:820px){.login-quote{display:none}.login-features{margin-top:.7rem !important;gap:7px !important}}
 
 .pp-card{background:#fff;border:1px solid var(--line,#EDE9F5);border-radius:18px;padding:18px 18px 12px;margin:10px 0 18px;box-shadow:0 8px 24px -16px rgba(116,36,212,.35)}
+.sa-card{background:linear-gradient(120deg,#5B21B6,#7424d4 60%,#A3246F);color:#fff;border-radius:18px;padding:20px;margin:10px 0 18px}
+.sa-card[hidden]{display:none}
+.sa-card h3{font-family:'Playfair Display',serif;font-size:1.25rem;margin:0 0 4px;color:#fff}
+.sa-card p{font-size:14px;line-height:1.5;margin:0;color:#fff}
+.sa-btns{display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap}
+.sa-btn{border:0;border-radius:999px;background:#fff;color:#5B21B6;font:700 13px 'DM Sans',sans-serif;padding:11px 18px;cursor:pointer}
+.sa-btn:disabled{opacity:.7;cursor:default}
+.sa-link{border:0;background:none;color:#fff;font:600 13px 'DM Sans',sans-serif;text-decoration:underline;padding:11px 4px;cursor:pointer}
+.sa-card small{display:block;font-size:12px;margin-top:8px}
+.sa-card small:empty{display:none}
 .pp-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
 .pp-top h3{font-family:'Playfair Display',serif;font-size:1.15rem;color:#1A1625;margin:0}
 .pp-top p{font-size:12.5px;color:#6b6578;margin:2px 0 0}
@@ -3929,6 +3939,7 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
           <button class="adm-tab" id="legacy-tab-citas" onclick="switchTab('citas')">Citas</button>
         </div>
   <div id="panel-servicios">
+    <div id="saludo-anual" class="sa-card" hidden></div>
     <div id="primeros-pasos" class="pp-card" hidden></div>
     <div id="seccionesServicios"></div>
     <div style="text-align:center;padding:1rem 0;">
@@ -4473,6 +4484,22 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
             <div class="cat-pill" id="pf-footer-texto-claro" onclick="pfFooterTextoSel='claro';renderFooterTextoPerfil();">Letras blancas</div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="adm-sec">
+      <div class="adm-sec-hdr"><span class="adm-sec-title">Mensajes de temporada</span></div>
+      <div style="padding:1rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;">
+          <span style="font-size:13px;font-weight:600;">Mostrar en mi agenda</span>
+          <label class="svc-toggle">
+            <input type="checkbox" id="pf-temporada" aria-label="Mostrar mensajes de temporada en mi agenda" onchange="toggleTemporada(this.checked)"/>
+            <div class="svc-toggle-track"></div>
+            <div class="svc-toggle-thumb"></div>
+          </label>
+        </div>
+        <p style="font-size:11.5px;color:var(--ink-soft);margin-top:8px;line-height:1.5;">Un banner en fechas especiales, como fin de año, y un saludo cuando tus clientes reservan. Aparece y se quita solo.</p>
+        <p id="pf-temporada-msg" role="status" style="font-size:11.5px;margin-top:6px;min-height:14px;"></p>
       </div>
     </div>
 
@@ -5339,9 +5366,10 @@ html,body{background:var(--annly-bg)!important;color:var(--annly-text);}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 <script type="module" src="https://bt-cdn.yappy.cloud/v1/cdn/web-component-btn-yappy.js"></script>
 <script src="config.js"></script>
-<script src="sheets.js?v=72"></script>
+<script src="sheets.js?v=73"></script>
 <script src="horarios.js?v=2"></script>
 <script src="campana.js?v=1"></script>
+<script src="temporada.js?v=5"></script>
 <script>
 // ===== LOGIN (Fase 1: autenticación real) =====
 
@@ -5874,6 +5902,7 @@ function renderPrimerosPasos(){
 
 // ===== FIX: ahora lee de Supabase vía Sheets.getServicios() =====
 async function loadServices(){
+  if (window.AnnlyTemporada) AnnlyTemporada.pintarSaludo();
   try {
     const servicios = await Sheets.getServicios();
     if(servicios && servicios.length > 0){
@@ -10637,8 +10666,23 @@ function renderPaletaPerfil(){
   }
 }
 
+// Se guarda al tocarlo, sin depender del botón "Guardar cambios del perfil"
+async function toggleTemporada(v){
+  const msg = document.getElementById('pf-temporada-msg');
+  try {
+    await Sheets.actualizarPerfil({ mensajes_temporada: v });
+    msg.style.color = '#2F7D55'; msg.textContent = v ? 'Listo: se mostrarán en tu agenda.' : 'Listo: ya no se muestran en tu agenda.';
+  } catch(e){
+    console.error(e);
+    document.getElementById('pf-temporada').checked = !v;
+    msg.style.color = '#C2695A'; msg.textContent = 'No se pudo guardar. Intenta de nuevo.';
+  }
+}
+
 async function loadPerfil(){
   const b = window.ANNLY_BUSINESS || {};
+  document.getElementById('pf-temporada').checked = b.mensajes_temporada !== false;
+  document.getElementById('pf-temporada-msg').textContent = '';
   document.getElementById('pf-nombre').value = b.nombre || '';
   document.getElementById('pf-tagline').value = b.tagline || '';
   document.getElementById('pf-footer-mensaje').value = b.footer_mensaje || '';

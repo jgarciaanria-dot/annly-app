@@ -2029,11 +2029,14 @@ async function finalizarCita(dayStr, ref, pagoVerificado){
       ${abonoExonerado?'':'<p style="font-size:11px;color:#aaa;margin-bottom:1rem;">Recuerda: cancelaciones con menos de 24 horas de anticipación no tienen reembolso del abono.</p>'}
       <button class="btn-main" style="background:var(--gold-dark);color:var(--on-gold-dark,#fff);font-family:var(--font-heading);" onclick="closeOv('ov-form')">Listo</button>
     </div>`;
+  const celebracion = window.AnnlyTemporada ? AnnlyTemporada.celebrar(nombre) : null;
 
   setTimeout(async () => {
     try {
       const check = await Sheets.verificarElegibilidadRuleta(tel);
       if (check && check.elegible) {
+        // La ruleta espera a que termine la celebración y deja ver la confirmación un momento
+        if (celebracion) { await celebracion; await new Promise(r => setTimeout(r, 1800)); }
         closeOv('ov-form');
         abrirModalRuleta(tel, nombre, appointmentId);
       }
@@ -2131,12 +2134,15 @@ async function finalizarCitaDoble(dayStr, ref){
       <p style="font-size:11px;color:#aaa;margin-bottom:1rem;">Esta es una reserva conjunta: reprogramar o cancelar aplica a las 2 personas juntas.</p>
       <button class="btn-main" style="background:var(--gold-dark);color:var(--on-gold-dark,#fff);font-family:var(--font-heading);" onclick="closeOv('ov-form')">Listo</button>
     </div>`;
+  const celebracion = window.AnnlyTemporada ? AnnlyTemporada.celebrar(nombre) : null;
 
   // Ruleta: gira quien hizo la reserva (la persona principal)
   setTimeout(async () => {
     try {
       const check = await Sheets.verificarElegibilidadRuleta(tel);
       if (check && check.elegible) {
+        // La ruleta espera a que termine la celebración y deja ver la confirmación un momento
+        if (celebracion) { await celebracion; await new Promise(r => setTimeout(r, 1800)); }
         closeOv('ov-form');
         abrirModalRuleta(tel, nombre, citaDobleGuardada && citaDobleGuardada.idPrincipal);
       }

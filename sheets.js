@@ -2797,6 +2797,40 @@ const Sheets = {
     return data === true;
   },
 
+  // Agenda pública: ¿se muestran los mensajes de temporada? (interruptor en Perfil)
+  async mensajesTemporadaActivos() {
+    await window.AnnlyReady;
+    if (!BUSINESS_ID) return false;
+    const { data, error } = await sbClient.rpc('mensajes_temporada_activos', { p_business: BUSINESS_ID });
+    if (error) { console.error('Mensajes de temporada:', error); return false; }
+    return data === true;
+  },
+
+  // Panel: citas atendidas (confirmadas y ya pasadas) y clientes distintos en un año
+  async getResumenAnual(anio) {
+    await window.AnnlyReady;
+    const ahora = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Panama', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+    const [hoy, hora] = ahora.split(' ');
+    const citas = new Set(), clientes = new Set(), paso = 1000;
+    for (let i = 0; ; i += paso) {
+      const { data, error } = await sbClient.from('appointments')
+        .select('id, fecha, hora, cliente_telefono, cliente_nombre, grupo_cita_id')
+        .eq('business_id', BUSINESS_ID).eq('estado', 'confirmada')
+        .gte('fecha', anio + '-01-01').lte('fecha', hoy < anio + '-12-31' ? hoy : anio + '-12-31')
+        .order('id').range(i, i + paso - 1);
+      if (error) throw error;
+      (data || []).forEach(c => {
+        if (c.fecha === hoy && String(c.hora || '') > hora) return;   // la de hoy que aún no llega
+        citas.add(c.grupo_cita_id || c.id);                            // la cita doble cuenta una vez
+        const tel = String(c.cliente_telefono || '').replace(/\D/g, '').slice(-8);
+        const quien = tel || String(c.cliente_nombre || '').trim().toLowerCase();
+        if (quien) clientes.add(quien);
+      });
+      if (!data || data.length < paso) break;
+    }
+    return { citas: citas.size, clientes: clientes.size };
+  },
+
   async inscribirCliente(d) {
     await window.AnnlyReady;
     const { data, error } = await sbClient.rpc('inscribir_cliente', {
