@@ -54,7 +54,7 @@
 .tmp-banner i.d{position:absolute;width:12px;height:12px;background:currentColor;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);opacity:.2;animation:tmpDestello 2.8s ease-in-out infinite;pointer-events:none;}
 @keyframes tmpDestello{0%,100%{opacity:.12;transform:scale(.6);}50%{opacity:.65;transform:scale(1);}}
 .tmp-gracias{font-family:var(--font-heading);font-size:16px;font-weight:700;color:var(--gold-dark-txt,var(--gold-dark));margin:0 0 1rem;}
-#tmp-fiesta{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer;color:#fff;background:linear-gradient(rgba(var(--gold-dark-rgb),.38),rgba(var(--gold-dark-rgb),.16)),rgba(18,12,16,.93);opacity:0;transition:opacity .45s;}
+#tmp-fiesta{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer;color:#fff;background:linear-gradient(rgba(var(--gold-dark-rgb),.38),rgba(var(--gold-dark-rgb),.16)),rgb(18,12,16);opacity:0;transition:opacity .45s;}
 #tmp-fiesta.ver{opacity:1;}
 #tmp-fiesta canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
 #tmp-fiesta>div{position:relative;}
