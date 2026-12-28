@@ -189,6 +189,8 @@
 
   // ---------- Panel: saludo con el resumen del año ----------
   const MIN_CITAS = 10;   // con menos citas se saluda sin cifras
+  // Llegaron a Annly con el año avanzado: su imagen pública va sin cifras (el panel sí las muestra)
+  const IMAGEN_SIN_CIFRAS = ['vicelly-sanchez-studio-nails'];
   const cacheResumen = {};
   const plural = (n, s) => n.toLocaleString('en-US') + ' ' + s + (n === 1 ? '' : 's');
 
@@ -218,7 +220,7 @@
     btn.onclick = async () => {
       btn.disabled = true; msg.textContent = '';
       try {
-        const blob = await imagen(b, cifras ? r : null, anio);
+        const blob = await imagen(b, cifras && !IMAGEN_SIN_CIFRAS.includes(b.slug) ? r : null, anio);
         const nombre = 'feliz-' + (anio + 1) + '-' + b.slug + '.png';
         const archivo = new File([blob], nombre, { type: 'image/png' });
         if (tactil && navigator.canShare({ files: [archivo] })) await navigator.share({ files: [archivo] });
