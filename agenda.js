@@ -2029,6 +2029,7 @@ async function finalizarCita(dayStr, ref, pagoVerificado){
       ${abonoExonerado?'':'<p style="font-size:11px;color:#aaa;margin-bottom:1rem;">Recuerda: cancelaciones con menos de 24 horas de anticipación no tienen reembolso del abono.</p>'}
       <button class="btn-main" style="background:var(--gold-dark);color:var(--on-gold-dark,#fff);font-family:var(--font-heading);" onclick="closeOv('ov-form')">Listo</button>
     </div>`;
+  if (window.AnnlyTemporada) AnnlyTemporada.celebrar(nombre);
 
   setTimeout(async () => {
     try {
@@ -2131,6 +2132,7 @@ async function finalizarCitaDoble(dayStr, ref){
       <p style="font-size:11px;color:#aaa;margin-bottom:1rem;">Esta es una reserva conjunta: reprogramar o cancelar aplica a las 2 personas juntas.</p>
       <button class="btn-main" style="background:var(--gold-dark);color:var(--on-gold-dark,#fff);font-family:var(--font-heading);" onclick="closeOv('ov-form')">Listo</button>
     </div>`;
+  if (window.AnnlyTemporada) AnnlyTemporada.celebrar(nombre);
 
   // Ruleta: gira quien hizo la reserva (la persona principal)
   setTimeout(async () => {
