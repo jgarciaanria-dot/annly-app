@@ -10,7 +10,9 @@
   const TEMPORADAS = [{
     id: 'fin-2026',
     resumen: 2026,                                       // año que resume el saludo del panel
+    grande: '¡Feliz\u00a02027!',                          // celebración a pantalla completa al reservar
     gracias: n => (n ? 'Gracias por elegirnos, ' + n + '.' : 'Gracias por elegirnos.') + ' ¡Feliz\u00a02027!',
+    agradece: n => (n ? 'Gracias por elegirnos, ' + n : 'Gracias por elegirnos'),
     fases: [
       { desde: '2026-12-28', hasta: '2026-12-30', titulo: 'Recibe el 2027 luciendo increíble', texto: 'Reserva tu cita antes del 31.' },
       { desde: '2026-12-31', hasta: '2027-01-01', titulo: '¡Feliz Año Nuevo!', texto: 'Tu agenda 2027 ya está abierta.' },
@@ -52,8 +54,17 @@
 .tmp-banner i.d{position:absolute;width:12px;height:12px;background:currentColor;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);opacity:.2;animation:tmpDestello 2.8s ease-in-out infinite;pointer-events:none;}
 @keyframes tmpDestello{0%,100%{opacity:.12;transform:scale(.6);}50%{opacity:.65;transform:scale(1);}}
 .tmp-gracias{font-family:var(--font-heading);font-size:16px;font-weight:700;color:var(--gold-dark-txt,var(--gold-dark));margin:0 0 1rem;}
-#tmp-confeti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1200;}
-@media(prefers-reduced-motion:reduce){.tmp-banner i.d{animation:none;opacity:.35;}}`;
+#tmp-fiesta{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer;color:#fff;background:linear-gradient(rgba(var(--gold-dark-rgb),.38),rgba(var(--gold-dark-rgb),.16)),rgba(18,12,16,.93);opacity:0;transition:opacity .45s;}
+#tmp-fiesta.ver{opacity:1;}
+#tmp-fiesta canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+#tmp-fiesta>div{position:relative;}
+#tmp-fiesta .tf-ok{font-family:'Inter',sans-serif;font-size:15px;font-weight:600;}
+#tmp-fiesta .tf-gr{font-family:var(--font-heading);font-size:clamp(58px,17vw,132px);line-height:1.05;font-weight:700;color:#F6D98B;margin:14px 0 18px;text-shadow:0 2px 18px rgba(0,0,0,.45);animation:tfEntra .8s cubic-bezier(.2,.9,.3,1.15) both;}
+#tmp-fiesta .tf-gx{font-family:var(--font-heading);font-size:22px;line-height:1.35;font-weight:600;}
+#tmp-fiesta .tf-neg{font-family:'Inter',sans-serif;font-size:14px;margin-top:6px;}
+#tmp-fiesta button{position:relative;margin-top:30px;min-height:44px;padding:0 24px;border:1px solid rgba(255,255,255,.6);border-radius:999px;background:rgba(0,0,0,.25);color:#fff;font:600 14px 'Inter',sans-serif;cursor:pointer;}
+@keyframes tfEntra{from{opacity:0;transform:scale(.55);}to{opacity:1;transform:none;}}
+@media(prefers-reduced-motion:reduce){.tmp-banner i.d{animation:none;opacity:.35;}#tmp-fiesta .tf-gr{animation:none;}}`;
     document.head.appendChild(st);
   }
 
@@ -92,44 +103,88 @@
     pintarBanner(a);
   }
 
-  function confeti() {
-    if (quieto()) return;
-    const cv = document.createElement('canvas');
-    cv.id = 'tmp-confeti';
-    const W = cv.width = innerWidth, H = cv.height = innerHeight, g = cv.getContext('2d');
-    document.body.appendChild(cv);
-    const col = ['#E9C46A', '#F6DE9B', '#C9972F', '#FFF3CF'];
-    const ps = Array.from({ length: 90 }, () => ({
-      x: Math.random() * W, y: -20 - Math.random() * H * .5, vy: 220 + Math.random() * 260, vx: (Math.random() - .5) * 70,
-      w: 5 + Math.random() * 6, h: 8 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - .5) * 9, c: col[Math.floor(Math.random() * col.length)]
+  const DURACION = 7000;   // lo que dura la celebración; se puede cerrar antes
+
+  // Fuegos artificiales y confeti dorado mientras el lienzo siga en la página
+  function fuegos(cv) {
+    const k = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight, g = cv.getContext('2d');
+    cv.width = W * k; cv.height = H * k; g.scale(k, k);
+    const col = ['#F6D98B', '#E9B949', '#FFF3CF', getComputedStyle(document.documentElement).getPropertyValue('--gold').trim() || '#E9B949'];
+    const azar = a => a[Math.floor(Math.random() * a.length)];
+    const papel = Array.from({ length: 70 }, () => ({
+      x: Math.random() * W, y: -20 - Math.random() * H, vy: 110 + Math.random() * 130, vx: (Math.random() - .5) * 40,
+      w: 5 + Math.random() * 6, h: 8 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - .5) * 6, c: azar(col)
     }));
-    const t0 = performance.now(); let ant = t0;
+    let chispas = [], prox = 150, ant = performance.now(); const t0 = ant;
     (function paso(t) {
+      if (!cv.isConnected) return;
       const dt = Math.min(.05, Math.max(0, (t - ant) / 1000)), e = t - t0; ant = t;
-      if (e > 3400) { cv.remove(); return; }
+      if (e > prox && e < DURACION - 1200) {
+        prox = e + 420 + Math.random() * 380;
+        // Estallan arriba y abajo, no encima del texto
+        const x = W * (.12 + Math.random() * .76), y = H * (Math.random() < .7 ? .08 + Math.random() * .2 : .76 + Math.random() * .14), c = azar(col), n = 46, v = 110 + Math.random() * 90;
+        for (let q = 0; q < n; q++) { const an = q / n * Math.PI * 2, m = v * (.55 + Math.random() * .45); chispas.push({ x, y, vx: Math.cos(an) * m, vy: Math.sin(an) * m, v: 1, c }); }
+      }
       g.clearRect(0, 0, W, H);
-      g.globalAlpha = e > 2600 ? Math.max(0, 1 - (e - 2600) / 800) : 1;
-      ps.forEach(p => {
+      papel.forEach(p => {
         p.y += p.vy * dt; p.x += p.vx * dt; p.r += p.vr * dt;
+        if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
         g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(p.r * 1.7)); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
       });
+      g.lineWidth = 2; g.lineCap = 'round';
+      chispas = chispas.filter(p => (p.v -= dt * .75) > 0);
+      chispas.forEach(p => {
+        p.vx *= 1 - 1.3 * dt; p.vy = p.vy * (1 - 1.3 * dt) + 45 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        g.globalAlpha = p.v; g.strokeStyle = p.c; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * .07, p.y - p.vy * .07); g.stroke();
+      });
+      g.globalAlpha = 1;
       requestAnimationFrame(paso);
-    })(t0);
+    })(ant);
+  }
+
+  // Pantalla completa "¡Feliz 2027!". La promesa se cumple cuando se cierra (sola o al tocarla).
+  function fiesta(t, nombre, estado) {
+    return new Promise(ok => {
+      const el = document.createElement('div');
+      el.id = 'tmp-fiesta'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t.grande);
+      const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true'); el.appendChild(cv);
+      [['tf-ok', estado], ['tf-gr', t.grande], ['tf-gx', t.agradece(nombre)], ['tf-neg', (window.ANNLY_BUSINESS || {}).nombre || '']].forEach(([c, x]) => {
+        const d = document.createElement('div'); d.className = c; d.textContent = x; el.appendChild(d);
+      });
+      const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Ver mi cita'; el.appendChild(btn);
+      let listo = false;
+      const cerrar = () => {
+        if (listo) return; listo = true;
+        clearTimeout(tm); document.removeEventListener('keydown', tecla);
+        el.classList.remove('ver'); setTimeout(() => { el.remove(); ok(); }, 450);
+      };
+      const tecla = e => { if (e.key === 'Escape') cerrar(); };
+      const tm = setTimeout(cerrar, DURACION);
+      // Pequeña espera: el toque de "Confirmar" no debe cerrarla sin querer
+      setTimeout(() => { el.onclick = cerrar; }, 600);
+      document.addEventListener('keydown', tecla);
+      document.body.appendChild(el);
+      el.offsetWidth; el.classList.add('ver');
+      btn.focus({ preventScroll: true });
+      if (!quieto()) fuegos(cv);
+    });
   }
 
   // La llama agenda.js cuando la cita ya quedó guardada. Nunca debe afectar la reserva.
+  // Devuelve una promesa mientras dura la celebración (la ruleta la espera), o null si no hay temporada.
   function celebrar(nombre) {
     try {
       const a = actual();
-      if (!publicoActivo || !a) return;
-      const sub = document.querySelector('#form-body .success-wrap .s-sub');
-      if (!sub) return;
+      if (!publicoActivo || !a) return null;
+      const caja = document.querySelector('#form-body .success-wrap'), sub = caja && caja.querySelector('.s-sub');
+      if (!sub) return null;
+      const n = String(nombre || '').trim().split(/\s+/)[0], tit = caja.querySelector('.s-title');
       const p = document.createElement('p');
       p.className = 'tmp-gracias';
-      p.textContent = a.t.gracias(String(nombre || '').trim().split(/\s+/)[0]);
+      p.textContent = a.t.gracias(n);
       sub.after(p);
-      confeti();
-    } catch (e) { console.error('Mensaje de temporada:', e); }
+      return fiesta(a.t, n, tit ? tit.textContent : '¡Cita reservada!');
+    } catch (e) { console.error('Mensaje de temporada:', e); return null; }
   }
 
   // ---------- Panel: saludo con el resumen del año ----------
